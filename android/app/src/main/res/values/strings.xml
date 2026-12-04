@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KotobaMM</string>
+    <string name="title_activity_main">KotobaMM</string>
+    <string name="package_name">com.kotobamm.dictionary</string>
+    <string name="custom_url_scheme">com.kotobamm.dictionary</string>
+</resources>

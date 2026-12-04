@@ -1,0 +1,15 @@
+node_modules/
+dist/
+data/
+public/data/
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/build/
+android/local.properties
+android/app/src/main/assets/public/
+ios/
+releases/*.idsig
+*.log
+.DS_Store
+Thumbs.db
