@@ -26,6 +26,7 @@ export interface WordSummary {
   posPrimary: string[];
   summaryMm: string;
   summaryEn: string;
+  defJp?: string;
   deinflectChain?: {
     fromSurface: string;
     reasons: string[];
@@ -58,6 +59,7 @@ export interface KanjiDetail {
 export interface AiEnrichmentResult {
   transVer?: number;
   summaryMm: string;
+  defsJp?: string[];
   defsMm: string[];
   sensesMm: Array<{
     senseIndex: number;
@@ -68,7 +70,7 @@ export interface AiEnrichmentResult {
     jp: string;
     reading?: string;
     mm: string;
-    en?: string;
+    tag?: string;
   }>;
 }
 
@@ -76,6 +78,7 @@ export interface WordDetail extends WordSummary {
   kanjiForms: string[];
   kanaForms: string[];
   defsJp?: string[];
+  wiktExamples?: string[];
   senses: WordSense[];
   kanjiDetails: KanjiDetail[];
   parallelSentences: ExampleSentence[];
@@ -91,6 +94,7 @@ export interface RadicalInfo {
 export interface SearchResponse {
   query: string;
   convertedKana?: string;
+  translatedJpTerms?: string[];
   deinflectedTerms?: Array<{
     term: string;
     reasons: string[];

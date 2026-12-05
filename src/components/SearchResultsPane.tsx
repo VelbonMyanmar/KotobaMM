@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Clock,
@@ -8,8 +8,10 @@ import {
   Volume2,
   WifiOff,
 } from 'lucide-react';
+import { batchTranslateKanjiDirectMm, batchTranslateWordsDirectMm } from '../lib/aiTranslate';
 import type { DbStats } from '../lib/api';
 import { speakJapanese } from '../lib/furigana';
+import { getCachedDirectMm } from '../lib/jpNativeSources';
 import { kanaToMyanmarPhonetic } from '../lib/kana';
 import type { AppSettings, SearchResponse, WordSummary } from '../types';
 
@@ -40,6 +42,27 @@ export const SearchResultsPane: React.FC<SearchResultsPaneProps> = ({
   onClearHistory,
   onOpenDownload,
 }) => {
+  const [directWordMm, setDirectWordMm] = useState<Record<string, string>>({});
+  const [directKanjiMm, setDirectKanjiMm] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!searchRes) return;
+    if (searchRes.words.length > 0) {
+      void batchTranslateWordsDirectMm(searchRes.words.slice(0, 24)).then((m) => {
+        if (!cancelled) setDirectWordMm((prev) => ({ ...prev, ...m }));
+      });
+    }
+    if (searchRes.kanjiMatches.length > 0) {
+      void batchTranslateKanjiDirectMm(searchRes.kanjiMatches).then((m) => {
+        if (!cancelled) setDirectKanjiMm((prev) => ({ ...prev, ...m }));
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [searchRes]);
+
   if (query.trim()) {
     return (
       <div className="space-y-3">
@@ -51,8 +74,17 @@ export const SearchResultsPane: React.FC<SearchResultsPaneProps> = ({
         )}
 
         {(searchRes?.convertedKana ||
+          (searchRes?.translatedJpTerms && searchRes.translatedJpTerms.length > 0) ||
           (searchRes?.deinflectedTerms && searchRes.deinflectedTerms.length > 0)) && (
           <div className="rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 px-3.5 py-2 text-xs space-y-1">
+            {searchRes.translatedJpTerms && searchRes.translatedJpTerms.length > 0 && (
+              <div className="text-indigo-800 dark:text-indigo-200 font-mm">
+                မြန်မာ → ဂျပန် တိုက်ရိုက်ရှာဖွေမှု:{' '}
+                <span className="font-bold font-jp">
+                  {searchRes.translatedJpTerms.slice(0, 4).join('・')}
+                </span>
+              </div>
+            )}
             {searchRes.convertedKana && (
               <div className="text-indigo-800 dark:text-indigo-200 font-mm">
                 Romaji ဖလှယ်မှု: <span className="font-bold font-jp">{searchRes.convertedKana}</span>
@@ -88,7 +120,12 @@ export const SearchResultsPane: React.FC<SearchResultsPaneProps> = ({
                       {km.strokeCount} ချက် {km.jlpt ? `• N${km.jlpt}` : ''}
                     </div>
                     <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 font-mm max-w-[120px] truncate">
-                      {km.meaningsMm[0] || km.meaningsEn[0] || ''}
+                      {directKanjiMm[km.literal] ||
+                        km.meaningsMm[0] ||
+                        getCachedDirectMm(`kanji:${km.literal}`) ||
+                        km.kunyomi[0] ||
+                        km.onyomi[0] ||
+                        ''}
                     </div>
                   </div>
                 </button>
@@ -166,14 +203,16 @@ export const SearchResultsPane: React.FC<SearchResultsPaneProps> = ({
                   </div>
 
                   <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/70 space-y-0.5">
-                    {w.summaryMm && (
+                    {(w.summaryMm || directWordMm[w.kanji] || getCachedDirectMm(w.kanji)) && (
                       <div className="text-sm font-bold text-slate-800 dark:text-slate-100 font-mm line-clamp-2">
-                        {w.summaryMm}
+                        {w.summaryMm || directWordMm[w.kanji] || getCachedDirectMm(w.kanji)}
                       </div>
                     )}
-                    <div className="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-                      {w.summaryEn}
-                    </div>
+                    {w.defJp && (
+                      <div className="text-xs font-jp text-slate-500 dark:text-slate-400 line-clamp-1">
+                        {w.defJp}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -211,7 +250,7 @@ export const SearchResultsPane: React.FC<SearchResultsPaneProps> = ({
               <div className="text-xl font-extrabold text-rose-400">
                 {stats.mmWordCount.toLocaleString()}+
               </div>
-              <div className="text-[11px] text-slate-300 font-mm">မြန်မာအဓိပ္ပာယ်ပါပြီး</div>
+              <div className="text-[11px] text-slate-300 font-mm">ဂျပန်–ဂျပန် (国語辞典)</div>
             </div>
           </div>
         </div>
@@ -247,7 +286,7 @@ export const SearchResultsPane: React.FC<SearchResultsPaneProps> = ({
                   <span className="text-xs font-jp text-slate-400">{h.kana}</span>
                 </div>
                 <span className="text-xs text-slate-600 dark:text-slate-300 font-mm truncate max-w-[160px]">
-                  {h.summaryMm || h.summaryEn}
+                  {h.summaryMm || getCachedDirectMm(h.kanji) || h.defJp || ''}
                 </span>
               </button>
             ))}

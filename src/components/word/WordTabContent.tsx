@@ -1,6 +1,6 @@
 import React from 'react';
 import type { AiEnrichmentResult, AppSettings, WordDetail } from '../../types';
-import { MyanmarFlagIcon, UkFlagIcon } from '../Flags';
+import { MyanmarFlagIcon } from '../Flags';
 import { FuriganaText } from '../FuriganaText';
 import { PitchDiagram } from '../PitchDiagram';
 import { POS_TAKOBOTO_LABELS } from './posLabels';
@@ -20,7 +20,14 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
   aiData,
   translating,
 }) => {
-  const jpDefs = word.defsJp || [];
+  const jpDefs = (aiData?.defsJp && aiData.defsJp.length > 0 ? aiData.defsJp : word.defsJp) || [];
+
+  // Deduplicated Japanese/Myanmar part-of-speech list (NO English labels)
+  const uniquePosCodes = Array.from(
+    new Set(word.senses.flatMap((s) => s.pos || []).filter(Boolean))
+  );
+  const curatedUsage = word.senses.find((s) => s.usageMm)?.usageMm || '';
+  const directMmHeadline = aiData?.summaryMm || word.summaryMm || '';
 
   return (
     <div className="p-5 sm:p-7 space-y-6">
@@ -49,9 +56,11 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
         )}
       </div>
 
-      {/* 1. Reading */}
+      {/* 1. ဖတ်ပုံ (Reading) */}
       <div className="space-y-1">
-        <h3 className="text-sm font-semibold text-amber-600 dark:text-amber-400">Reading</h3>
+        <h3 className="text-sm font-semibold text-amber-600 dark:text-amber-400 font-mm">
+          ဖတ်ပုံနှင့် အသံနေအသံထား
+        </h3>
         <div className="pt-0.5">
           <PitchDiagram kana={word.kana} pitchStr={word.pitch} />
         </div>
@@ -67,81 +76,63 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
         </div>
       </div>
 
-      {/* 2. Meaning */}
-      <div className="space-y-4">
-        <h3 className="text-sm font-semibold text-amber-600 dark:text-amber-400">Meaning</h3>
+      {/* 2. မြန်မာအဓိပ္ပာယ် (Direct JP -> MM ONLY — Zero English!) */}
+      <div className="space-y-2.5">
+        <h3 className="text-sm font-semibold text-amber-600 dark:text-amber-400 font-mm">
+          မြန်မာအဓိပ္ပာယ် (ဂျပန် → မြန်မာ တိုက်ရိုက်)
+        </h3>
 
-        <div className="space-y-5">
-          {word.senses.map((sense, idx) => {
-            const aiSense = aiData?.sensesMm?.find((s) => s.senseIndex === idx);
-            const mergedMm =
-              aiSense && aiSense.glossMm.length > 0 ? aiSense.glossMm : sense.glossMm;
-            const mergedUsage = aiSense?.usageMm || sense.usageMm;
+        {uniquePosCodes.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {uniquePosCodes.map((code, pIdx) => {
+              const mapped = POS_TAKOBOTO_LABELS[code];
+              if (!mapped?.mm) return null;
+              return (
+                <span
+                  key={pIdx}
+                  className="px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 font-mm"
+                >
+                  {mapped.mm}
+                </span>
+              );
+            })}
+          </div>
+        )}
 
-            return (
-              <div key={idx} className="space-y-2">
-                {sense.pos.length > 0 && (
-                  <div className="space-y-0.5 text-sm text-slate-500 dark:text-slate-400">
-                    {sense.pos.map((code, pIdx) => {
-                      const mapped = POS_TAKOBOTO_LABELS[code];
-                      return (
-                        <div key={pIdx} className="leading-snug">
-                          <span>{mapped ? mapped.en : code}</span>
-                          {mapped?.mm && (
-                            <span className="text-xs text-slate-400 dark:text-slate-500 font-mm ml-2">
-                              ({mapped.mm})
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+        {directMmHeadline ? (
+          <div className="flex items-start gap-2.5 pt-1">
+            <div className="mt-1.5">
+              <MyanmarFlagIcon />
+            </div>
+            <div className="text-lg font-bold text-slate-900 dark:text-white font-mm leading-relaxed">
+              {directMmHeadline}
+            </div>
+          </div>
+        ) : translating ? (
+          <div className="text-sm text-slate-400 font-mm animate-pulse">
+            ဂျပန် → မြန်မာ တိုက်ရိုက်ဘာသာပြန်နေသည်...
+          </div>
+        ) : null}
 
-                {mergedMm.length > 0 && (
-                  <div className="flex items-start gap-2.5 pt-0.5">
-                    <div className="mt-1.5">
-                      <MyanmarFlagIcon />
-                    </div>
-                    <div className="text-base font-bold text-slate-900 dark:text-white font-mm leading-relaxed">
-                      {mergedMm.join('၊ ')}
-                    </div>
-                  </div>
-                )}
-
-                {sense.glossEn.length > 0 && (
-                  <div className="flex items-start gap-2.5">
-                    <div className="mt-1">
-                      <UkFlagIcon />
-                    </div>
-                    <div className="text-base font-bold text-slate-900 dark:text-slate-100 leading-snug">
-                      {sense.glossEn.join(', ')}
-                    </div>
-                  </div>
-                )}
-
-                {mergedUsage && (
-                  <div className="text-xs text-slate-600 dark:text-slate-300 font-mm pl-6 pt-0.5 leading-relaxed">
-                    💡 {mergedUsage}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+        {curatedUsage && (
+          <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-mm bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 rounded-2xl p-3 leading-relaxed">
+            💡 {curatedUsage}
+          </div>
+        )}
       </div>
 
-      {/* 3. Definitions — Every single Japanese definition paired 1-to-1 with its Myanmar translation */}
-      {jpDefs.length > 0 && (
-        <div className="space-y-3 pt-1">
-          <h3 className="text-sm font-semibold text-amber-600 dark:text-amber-400">
-            Definitions
-          </h3>
-          <ul className="space-y-3.5">
+      {/* 3. ဂျပန်–ဂျပန် အဘိဓာန် ရှင်းလင်းချက် (国語辞典 -> Direct JP->MM) */}
+      <div className="space-y-3 pt-1">
+        <h3 className="text-sm font-semibold text-amber-600 dark:text-amber-400 font-mm">
+          ဂျပန်–ဂျပန် အဘိဓာန် ရှင်းလင်းချက်နှင့် မြန်မာပြန် (国語辞典)
+        </h3>
+
+        {jpDefs.length > 0 ? (
+          <ul className="space-y-4">
             {jpDefs.map((defText, idx) => {
               const mmDef = aiData?.defsMm?.[idx];
               return (
-                <li key={idx} className="space-y-1">
+                <li key={idx} className="space-y-1.5">
                   <div className="flex items-start gap-2.5 text-sm sm:text-base">
                     <span className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-rose-200 dark:ring-rose-900/60 mt-2 shrink-0" />
                     <span className="font-jp text-slate-800 dark:text-slate-100 leading-relaxed">
@@ -151,7 +142,7 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
                   {mmDef ? (
                     <div className="pl-4.5 flex items-start gap-2 text-sm">
                       <span className="w-1.5 h-1.5 rounded-full bg-sky-500 mt-2.5 shrink-0" />
-                      <span className="font-mm text-slate-700 dark:text-slate-200 leading-relaxed">
+                      <span className="font-mm font-medium text-slate-700 dark:text-slate-200 leading-relaxed">
                         {mmDef}
                       </span>
                     </div>
@@ -164,8 +155,16 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
               );
             })}
           </ul>
-        </div>
-      )}
+        ) : translating ? (
+          <div className="text-xs text-slate-400 font-mm animate-pulse">
+            ဂျပန်–ဂျပန် အဘိဓာန် (国語辞典) ရှင်းလင်းချက် ရယူနေသည်...
+          </div>
+        ) : (
+          <div className="text-xs text-slate-400 font-mm">
+            ဤစာလုံးအတွက် ဂျပန်–ဂျပန် ရှင်းလင်းချက် မရှိသေးပါ။
+          </div>
+        )}
+      </div>
     </div>
   );
 };

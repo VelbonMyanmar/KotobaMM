@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Layers, Volume2, X } from 'lucide-react';
+import { batchTranslateKanjiDirectMm } from '../lib/aiTranslate';
 import { fetchKanjiDetail } from '../lib/api';
 import { speakJapanese } from '../lib/furigana';
+import { getCachedDirectMm } from '../lib/jpNativeSources';
 import { kanaToMyanmarPhonetic, kanaToRomaji } from '../lib/kana';
 import type { AppSettings, KanjiDetail, WordSummary } from '../types';
 import { KanjiStrokeViewer } from './KanjiStrokeViewer';
@@ -20,16 +22,25 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
   onSelectWord,
 }) => {
   const [detail, setDetail] = useState<KanjiDetail | null>(null);
+  const [directMm, setDirectMm] = useState<string>('');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!literal) {
       setDetail(null);
+      setDirectMm('');
       return;
     }
     setLoading(true);
     void fetchKanjiDetail(literal)
-      .then(setDetail)
+      .then((d) => {
+        setDetail(d);
+        if (d) {
+          void batchTranslateKanjiDirectMm([d]).then((m) => {
+            if (m[d.literal]) setDirectMm(m[d.literal]);
+          });
+        }
+      })
       .finally(() => setLoading(false));
   }, [literal]);
 
@@ -96,19 +107,16 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
                   )}
                 </div>
 
-                {/* Myanmar & English Meanings */}
-                <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 p-4 border border-slate-200/70 dark:border-slate-800 space-y-1.5">
-                  {detail.meaningsMm.length > 0 && (
+                {/* Pure Direct Japanese -> Myanmar Kanji Meaning */}
+                {(directMm || detail.meaningsMm.length > 0 || getCachedDirectMm(`kanji:${detail.literal}`)) && (
+                  <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 p-4 border border-slate-200/70 dark:border-slate-800">
                     <div className="text-lg font-bold text-slate-900 dark:text-white font-mm">
-                      {detail.meaningsMm.join('၊ ')}
+                      {directMm ||
+                        detail.meaningsMm.join('၊ ') ||
+                        getCachedDirectMm(`kanji:${detail.literal}`)}
                     </div>
-                  )}
-                  {detail.meaningsEn.length > 0 && (
-                    <div className="text-sm text-slate-600 dark:text-slate-300">
-                      {detail.meaningsEn.join('; ')}
-                    </div>
-                  )}
-                </div>
+                  </div>
+                )}
 
                 {/* Onyomi & Kunyomi */}
                 <div className="space-y-2.5">
@@ -225,7 +233,7 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
                           <span className="text-xs font-jp text-slate-500">{w.kana}</span>
                         </div>
                         <div className="text-xs text-slate-600 dark:text-slate-300 font-mm truncate">
-                          {w.summaryMm || w.summaryEn}
+                          {w.summaryMm || getCachedDirectMm(w.kanji) || w.defJp || ''}
                         </div>
                       </div>
                       {w.jlpt && (

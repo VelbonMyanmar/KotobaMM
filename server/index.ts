@@ -44,6 +44,7 @@ interface RawWordRow {
   pos_primary: string | null;
   summary_mm: string | null;
   summary_en: string | null;
+  def_jp?: string | null;
   data_json?: string;
 }
 
@@ -58,7 +59,8 @@ function mapWordSummary(row: RawWordRow) {
     pitch: row.pitch,
     posPrimary: row.pos_primary ? JSON.parse(row.pos_primary) : [],
     summaryMm: row.summary_mm || '',
-    summaryEn: row.summary_en || '',
+    summaryEn: '',
+    defJp: row.def_jp || '',
   };
 }
 
@@ -96,7 +98,7 @@ function mapKanjiDetail(row: RawKanjiRow) {
 
 // Prepared statements for speed
 const stmtExactJp = db.prepare(`
-  SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en
+  SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
   FROM words
   WHERE kanji_primary = ? OR kana_primary = ?
   ORDER BY is_common DESC, COALESCE(jlpt, 0) DESC, id ASC
@@ -104,7 +106,7 @@ const stmtExactJp = db.prepare(`
 `);
 
 const stmtPrefixJp = db.prepare(`
-  SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en
+  SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
   FROM words
   WHERE (kanji_primary LIKE ? OR kana_primary LIKE ?)
   ORDER BY is_common DESC, COALESCE(jlpt, 0) DESC, LENGTH(kanji_primary) ASC
@@ -112,7 +114,7 @@ const stmtPrefixJp = db.prepare(`
 `);
 
 const stmtRomajiExact = db.prepare(`
-  SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en
+  SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
   FROM words
   WHERE romaji = ?
   ORDER BY is_common DESC, COALESCE(jlpt, 0) DESC
@@ -120,7 +122,7 @@ const stmtRomajiExact = db.prepare(`
 `);
 
 const stmtFts = db.prepare(`
-  SELECT w.id, w.kanji_primary, w.kana_primary, w.romaji, w.is_common, w.jlpt, w.pitch, w.pos_primary, w.summary_mm, w.summary_en
+  SELECT w.id, w.kanji_primary, w.kana_primary, w.romaji, w.is_common, w.jlpt, w.pitch, w.pos_primary, w.summary_mm, w.summary_en, w.def_jp
   FROM words_fts f
   JOIN words w ON w.id = f.word_id
   WHERE words_fts MATCH ?
@@ -129,7 +131,7 @@ const stmtFts = db.prepare(`
 `);
 
 const stmtMmLike = db.prepare(`
-  SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en
+  SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
   FROM words
   WHERE summary_mm LIKE ?
   ORDER BY
@@ -148,7 +150,7 @@ const stmtKanjiByLiteral = db.prepare(`SELECT * FROM kanji WHERE literal = ?`);
 app.get('/api/stats', (_req, res) => {
   const wordCount = (db.prepare(`SELECT COUNT(*) AS c FROM words`).get() as { c: number }).c;
   const mmWordCount = (
-    db.prepare(`SELECT COUNT(*) AS c FROM words WHERE summary_mm != ''`).get() as { c: number }
+    db.prepare(`SELECT COUNT(*) AS c FROM words WHERE def_jp != ''`).get() as { c: number }
   ).c;
   const kanjiCount = (db.prepare(`SELECT COUNT(*) AS c FROM kanji`).get() as { c: number }).c;
   const strokeCount = (
@@ -160,16 +162,17 @@ app.get('/api/stats', (_req, res) => {
     db.prepare(`SELECT COUNT(*) AS c FROM sentences`).get() as { c: number }
   ).c;
 
-  // Word of the day (deterministic by day of year from N5-N3 common words with Myanmar meanings)
-  const daySeed = Math.floor(Date.now() / 86400000) % 400;
-  const featured = db
+  const curatedAll = db
     .prepare(
-      `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en
+      `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
        FROM words
-       WHERE is_common = 1 AND jlpt IN (5, 4, 3) AND summary_mm != '' AND kanji_primary != kana_primary
-       LIMIT 6 OFFSET ?`
+       WHERE summary_mm != '' AND kanji_primary != kana_primary
+       ORDER BY COALESCE(jlpt, 0) DESC, id ASC`
     )
-    .all(daySeed) as RawWordRow[];
+    .all() as RawWordRow[];
+  const dayOffset =
+    curatedAll.length > 6 ? (Math.floor(Date.now() / 86400000) * 3) % (curatedAll.length - 6) : 0;
+  const featured = curatedAll.slice(dayOffset, dayOffset + 6);
 
   res.json({
     wordCount,
@@ -326,64 +329,27 @@ app.get('/api/search', (req, res) => {
       }
     }
 
-    // 3. Exact/high-relevance English gloss & Romaji FTS5 match
-    const tokens = qLow
-      .replace(/[^a-z0-9\s]/g, ' ')
-      .split(/\s+/)
-      .filter(Boolean);
-    if (tokens.length > 0) {
-      try {
-        const ftsExpr = tokens.map((t) => `"${t}"*`).join(' AND ');
-        const ftsRows = stmtFts.all(ftsExpr) as RawWordRow[];
-        // Re-rank so exact English headword ("eat" -> "to eat", "water" -> "water") wins!
-        ftsRows.sort((a, b) => {
-          const aExact =
-            a.summary_en?.toLowerCase() === qLow ||
-            a.summary_en?.toLowerCase() === `to ${qLow}` ||
-            a.summary_en
-              ?.toLowerCase()
-              .split('; ')
-              .some((s) => s === qLow || s === `to ${qLow}`)
-              ? 1
-              : 0;
-          const bExact =
-            b.summary_en?.toLowerCase() === qLow ||
-            b.summary_en?.toLowerCase() === `to ${qLow}` ||
-            b.summary_en
-              ?.toLowerCase()
-              .split('; ')
-              .some((s) => s === qLow || s === `to ${qLow}`)
-              ? 1
-              : 0;
-          if (aExact !== bExact) return bExact - aExact;
-          if (a.is_common !== b.is_common) return b.is_common - a.is_common;
-          return (b.jlpt || 0) - (a.jlpt || 0);
-        });
-        addRows(ftsRows);
-      } catch {
-        // Ignore
-      }
-    }
-
-    // 4. Romaji prefix match
+    // 3. Romaji / Kana prefix match (Pure Japanese-Myanmar, no English gloss matching)
     if (results.length < limit && convertedKana) {
       addRows(stmtPrefixJp.all(`${convertedKana}%`, `${convertedKana}%`) as RawWordRow[]);
     }
-
-    const kanjiMatches = (
-      db
+    if (results.length < limit) {
+      const romPrefix = db
         .prepare(
-          `SELECT * FROM kanji WHERE LOWER(meanings_en) LIKE ? ORDER BY COALESCE(jlpt, 0) DESC, COALESCE(freq, 9999) ASC LIMIT 8`
+          `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
+           FROM words WHERE romaji LIKE ?
+           ORDER BY is_common DESC, COALESCE(jlpt, 0) DESC, LENGTH(romaji) ASC LIMIT 30`
         )
-        .all(`%"${qLow}"%`) as RawKanjiRow[]
-    ).map(mapKanjiDetail);
+        .all(`${qLow}%`) as RawWordRow[];
+      addRows(romPrefix);
+    }
 
     res.json({
       query: rawQuery,
       convertedKana,
       deinflectedTerms,
       words: results.slice(0, limit),
-      kanjiMatches,
+      kanjiMatches: [],
     });
     return;
   }
@@ -439,6 +405,7 @@ app.get('/api/word/:id', (req, res) => {
     kanjiForms: parsed.kanji || [],
     kanaForms: parsed.kana || [],
     defsJp: parsed.defsJp || [],
+    wiktExamples: parsed.wiktExamples || [],
     senses: parsed.senses || [],
     kanjiDetails,
     parallelSentences: parallelRows,
@@ -462,7 +429,7 @@ app.get('/api/kanji/:literal', (req, res) => {
   const relatedWords = (
     db
       .prepare(
-        `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en
+        `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
          FROM words
          WHERE kanji_primary LIKE ?
          ORDER BY is_common DESC, COALESCE(jlpt, 0) DESC, LENGTH(kanji_primary) ASC
@@ -595,9 +562,9 @@ app.get('/api/jlpt/:level', (req, res) => {
     const like = `%${filter}%`;
     const rows = db
       .prepare(
-        `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en
+        `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
          FROM words
-         WHERE jlpt = ? AND (kanji_primary LIKE ? OR kana_primary LIKE ? OR romaji LIKE ? OR summary_mm LIKE ? OR summary_en LIKE ?)
+         WHERE jlpt = ? AND (kanji_primary LIKE ? OR kana_primary LIKE ? OR romaji LIKE ? OR summary_mm LIKE ? OR def_jp LIKE ?)
          ORDER BY is_common DESC, id ASC
          LIMIT ? OFFSET ?`
       )
@@ -611,10 +578,10 @@ app.get('/api/jlpt/:level', (req, res) => {
   ).c;
   const rows = db
     .prepare(
-      `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en
+      `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
        FROM words
        WHERE jlpt = ?
-       ORDER BY is_common DESC, CASE WHEN summary_mm != '' THEN 0 ELSE 1 END, id ASC
+       ORDER BY is_common DESC, CASE WHEN def_jp != '' THEN 0 ELSE 1 END, id ASC
        LIMIT ? OFFSET ?`
     )
     .all(level, limit, offset) as RawWordRow[];
@@ -627,9 +594,9 @@ app.get('/api/offline-pack', (_req, res) => {
   const words = (
     db
       .prepare(
-        `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en
+        `SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch, pos_primary, summary_mm, summary_en, def_jp
          FROM words
-         WHERE jlpt IN (5, 4, 3) OR (is_common = 1 AND summary_mm != '')
+         WHERE jlpt IN (5, 4, 3) OR (is_common = 1 AND def_jp != '')
          ORDER BY COALESCE(jlpt, 0) DESC, is_common DESC
          LIMIT 10000`
       )

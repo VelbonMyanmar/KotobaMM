@@ -16,12 +16,14 @@ import {
   romajiToHiragana,
 } from './kana';
 import { deinflectJapanese } from './deinflect';
+import { CURRENT_TRANS_VER } from './aiTranslate';
 import { getOfflineWordDetail } from './offlineDb';
 
 interface BundledWord extends WordSummary {
   kanjiForms: string[];
   kanaForms: string[];
   defsJp?: string[];
+  wiktExamples?: string[];
   senses: WordSense[];
 }
 
@@ -86,21 +88,23 @@ function toSummary(w: BundledWord): WordSummary {
     pitch: w.pitch,
     posPrimary: w.posPrimary,
     summaryMm: w.summaryMm,
-    summaryEn: w.summaryEn,
+    summaryEn: '',
+    defJp: w.defJp || w.defsJp?.[0] || '',
   };
 }
 
 export async function standaloneStats() {
   const b = await loadMobileBundle();
-  const daySeed = Math.floor(Date.now() / 86400000) % 200;
-  const candidates = b.words.filter(
-    (w) => w.isCommon && w.jlpt && w.jlpt >= 3 && w.summaryMm && w.kanji !== w.kana
-  );
-  const featured = candidates.slice(daySeed, daySeed + 6).map(toSummary);
+  const candidates = b.words.filter((w) => w.summaryMm && w.kanji !== w.kana);
+  const offset =
+    candidates.length > 6
+      ? (Math.floor(Date.now() / 86400000) * 3) % (candidates.length - 6)
+      : 0;
+  const featured = candidates.slice(offset, offset + 6).map(toSummary);
 
   return {
     wordCount: b.words.length,
-    mmWordCount: b.words.filter((w) => Boolean(w.summaryMm)).length,
+    mmWordCount: b.words.filter((w) => Boolean(w.defJp || w.defsJp?.length)).length,
     kanjiCount: b.kanjiList.length,
     strokeCount: b.kanjiList.filter((k) => k.strokes.length > 0).length,
     sentenceCount: b.sentences.length,
@@ -213,30 +217,26 @@ export async function standaloneSearch(rawQuery: string, limit = 45): Promise<Se
       }
     }
 
-    // Exact English headword then partial English
-    const enExact: BundledWord[] = [];
-    const enPart: BundledWord[] = [];
-    for (const w of b.words) {
-      const enLow = w.summaryEn.toLowerCase();
-      const parts = enLow.split('; ');
-      if (parts.includes(qLow) || parts.includes(`to ${qLow}`)) {
-        enExact.push(w);
-      } else if (enLow.includes(qLow) || w.romaji.startsWith(qLow)) {
-        enPart.push(w);
+    // Pure Japanese Romaji / Kana prefix matching (zero English gloss matching)
+    if (convertedKana) {
+      for (const w of b.words) {
+        if (w.kana.startsWith(convertedKana) || w.kanji.startsWith(convertedKana)) push(w);
+        if (out.length >= limit) break;
       }
     }
-    for (const w of [...enExact, ...enPart]) push(w);
-
-    const kanjiMatches = b.kanjiList
-      .filter((k) => k.meaningsEn.some((m) => m.toLowerCase() === qLow))
-      .slice(0, 8);
+    if (out.length < limit) {
+      for (const w of b.words) {
+        if (w.romaji.startsWith(qLow)) push(w);
+        if (out.length >= limit) break;
+      }
+    }
 
     return {
       query: q,
       convertedKana,
       deinflectedTerms,
       words: out,
-      kanjiMatches,
+      kanjiMatches: [],
       offlineFallback: true,
     };
   }
@@ -246,7 +246,7 @@ export async function standaloneSearch(rawQuery: string, limit = 45): Promise<Se
 
 export async function standaloneWordDetail(id: number): Promise<WordDetail | null> {
   const cachedIdb = await getOfflineWordDetail(id);
-  if (cachedIdb?.aiEnriched) return cachedIdb;
+  if (cachedIdb?.aiEnriched?.transVer === CURRENT_TRANS_VER) return cachedIdb;
 
   const b = await loadMobileBundle();
   const w = b.wordById.get(id);
@@ -272,10 +272,12 @@ export async function standaloneWordDetail(id: number): Promise<WordDetail | nul
     kanjiForms: w.kanjiForms,
     kanaForms: w.kanaForms,
     defsJp: w.defsJp || [],
+    wiktExamples: w.wiktExamples || [],
     senses: w.senses,
     kanjiDetails,
     parallelSentences,
-    aiEnriched: cachedIdb?.aiEnriched || null,
+    aiEnriched:
+      cachedIdb?.aiEnriched?.transVer === CURRENT_TRANS_VER ? cachedIdb.aiEnriched : null,
   };
 }
 
@@ -372,7 +374,7 @@ export async function standaloneJlpt(
         w.kana.includes(q) ||
         w.romaji.includes(q) ||
         w.summaryMm.toLowerCase().includes(q) ||
-        w.summaryEn.toLowerCase().includes(q)
+        (w.defJp || '').toLowerCase().includes(q)
     );
   }
   return {

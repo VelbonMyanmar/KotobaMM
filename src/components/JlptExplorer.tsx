@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, GraduationCap, Play, Search } from 'lucide-react';
+import { batchTranslateKanjiDirectMm, batchTranslateWordsDirectMm } from '../lib/aiTranslate';
 import { fetchJlptItems } from '../lib/api';
+import { getCachedDirectMm } from '../lib/jpNativeSources';
 import { kanaToMyanmarPhonetic } from '../lib/kana';
 import type { AppSettings, KanjiDetail, WordSummary } from '../types';
 
@@ -25,6 +27,8 @@ export const JlptExplorer: React.FC<JlptExplorerProps> = ({
   // Strictly separate typed arrays so switching tabs NEVER mismatches WordSummary vs KanjiDetail!
   const [wordItems, setWordItems] = useState<WordSummary[]>([]);
   const [kanjiItems, setKanjiItems] = useState<KanjiDetail[]>([]);
+  const [directWordMm, setDirectWordMm] = useState<Record<string, string>>({});
+  const [directKanjiMm, setDirectKanjiMm] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
@@ -35,9 +39,17 @@ export const JlptExplorer: React.FC<JlptExplorerProps> = ({
         if (cancelled) return;
         setTotal(res.total || 0);
         if (mode === 'words') {
-          setWordItems((res.items as WordSummary[]) || []);
+          const wList = (res.items as WordSummary[]) || [];
+          setWordItems(wList);
+          void batchTranslateWordsDirectMm(wList.slice(0, 24)).then((m) => {
+            if (!cancelled) setDirectWordMm((prev) => ({ ...prev, ...m }));
+          });
         } else {
-          setKanjiItems((res.items as KanjiDetail[]) || []);
+          const kList = (res.items as KanjiDetail[]) || [];
+          setKanjiItems(kList);
+          void batchTranslateKanjiDirectMm(kList.slice(0, 24)).then((m) => {
+            if (!cancelled) setDirectKanjiMm((prev) => ({ ...prev, ...m }));
+          });
         }
       })
       .catch(() => {
@@ -199,13 +211,15 @@ export const JlptExplorer: React.FC<JlptExplorerProps> = ({
                     )}
                   </div>
                 </div>
-                <div className="pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                  {w.summaryMm && (
+                <div className="pt-1 border-t border-slate-100 dark:border-slate-800/80 space-y-0.5">
+                  {(w.summaryMm || directWordMm[w.kanji] || getCachedDirectMm(w.kanji)) && (
                     <div className="text-sm font-semibold text-slate-800 dark:text-slate-100 font-mm line-clamp-1">
-                      {w.summaryMm}
+                      {w.summaryMm || directWordMm[w.kanji] || getCachedDirectMm(w.kanji)}
                     </div>
                   )}
-                  <div className="text-xs text-slate-500 line-clamp-1">{w.summaryEn}</div>
+                  {w.defJp && (
+                    <div className="text-xs font-jp text-slate-500 line-clamp-1">{w.defJp}</div>
+                  )}
                 </div>
               </button>
             ))}
@@ -231,7 +245,12 @@ export const JlptExplorer: React.FC<JlptExplorerProps> = ({
                 {k.strokeCount ?? 0} ချက်
               </div>
               <div className="text-xs font-semibold text-rose-700 dark:text-rose-300 font-mm truncate">
-                {k.meaningsMm?.[0] || k.meaningsEn?.[0] || ''}
+                {directKanjiMm[k.literal] ||
+                  k.meaningsMm?.[0] ||
+                  getCachedDirectMm(`kanji:${k.literal}`) ||
+                  k.kunyomi?.[0] ||
+                  k.onyomi?.[0] ||
+                  ''}
               </div>
             </button>
           ))}

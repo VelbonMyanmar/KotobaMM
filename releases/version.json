@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.4.2",
+  "versionCode": 8,
+  "versionName": "1.5.0",
   "apkUrl": "https://raw.githubusercontent.com/VelbonMyanmar/KotobaMM/main/releases/KotobaMM-Android-v1.0.0.apk",
-  "releaseNotesMm": "GitHub 24/7 အော်တိုအပ်ပဒိတ်စနစ်နှင့် မြန်မာဘာသာပြန် မွမ်းမံချက်များ ပါဝင်သော ဗားရှင်းသစ်။"
+  "releaseNotesMm": "ဂျပန်–ဂျပန် (国語辞典) မှ မြန်မာသို့ တိုက်ရိုက်ဘာသာပြန်စနစ် (English ဖယ်ရှားပြီး) နှင့် တကယ့်ဂျပန်အသုံး ဥပမာစာကြောင်း ၁၀+ ခု ထပ်မံထည့်သွင်းပြီး။"
 }

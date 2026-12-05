@@ -5,6 +5,8 @@ import type {
   WordDetail,
   WordSummary,
 } from '../types';
+import { translateBurmeseToJapaneseCandidates } from './jpNativeSources';
+import { isMyanmar } from './kana';
 import {
   bulkSaveOfflinePack,
   cacheKanjiOffline,
@@ -69,14 +71,83 @@ export async function fetchDownloadInfo(): Promise<DownloadInfo | null> {
   }
 }
 
-export async function searchDictionary(query: string): Promise<SearchResponse> {
+async function rawSearch(query: string, limit = 45): Promise<SearchResponse> {
   try {
     return await fetchApiJson<SearchResponse>(
-      `/api/search?q=${encodeURIComponent(query)}&limit=45`
+      `/api/search?q=${encodeURIComponent(query)}&limit=${limit}`
     );
   } catch {
-    return await standaloneSearch(query, 45);
+    return await standaloneSearch(query, limit);
   }
+}
+
+/**
+ * Pure Japan-Myanmar search:
+ *  - Japanese (Kanji/Kana) & Romaji search directly against the Japanese dictionary
+ *  - Myanmar queries search curated direct JP-MM AND translate directly my -> ja (ZERO English!)
+ *    to surface exact native Japanese entries!
+ */
+export async function searchDictionary(query: string): Promise<SearchResponse> {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return { query: '', words: [], kanjiMatches: [] };
+  }
+
+  if (!isMyanmar(trimmed)) {
+    return await rawSearch(trimmed, 45);
+  }
+
+  // Myanmar query: run local curated JP-MM lookup + direct my -> ja translation in parallel
+  const [localRes, jpTerms] = await Promise.all([
+    rawSearch(trimmed, 30),
+    translateBurmeseToJapaneseCandidates(trimmed),
+  ]);
+
+  if (jpTerms.length === 0) {
+    return localRes;
+  }
+
+  const jpSearches = await Promise.all(jpTerms.slice(0, 4).map((t) => rawSearch(t, 15)));
+  const seenIds = new Set<number>();
+  const mergedWords: WordSummary[] = [];
+  const seenKanji = new Set<string>();
+  const mergedKanji: KanjiDetail[] = [];
+
+  // Exact direct JP-MM curated matches first, then direct my -> ja matched Japanese words
+  for (const w of localRes.words) {
+    if (!seenIds.has(w.id)) {
+      seenIds.add(w.id);
+      mergedWords.push(w);
+    }
+  }
+  for (const res of jpSearches) {
+    for (const w of res.words) {
+      if (!seenIds.has(w.id)) {
+        seenIds.add(w.id);
+        mergedWords.push(w);
+      }
+    }
+    for (const k of res.kanjiMatches) {
+      if (!seenKanji.has(k.literal)) {
+        seenKanji.add(k.literal);
+        mergedKanji.push(k);
+      }
+    }
+  }
+  for (const k of localRes.kanjiMatches) {
+    if (!seenKanji.has(k.literal)) {
+      seenKanji.add(k.literal);
+      mergedKanji.push(k);
+    }
+  }
+
+  return {
+    query: trimmed,
+    translatedJpTerms: jpTerms,
+    words: mergedWords.slice(0, 45),
+    kanjiMatches: mergedKanji.slice(0, 10),
+    offlineFallback: localRes.offlineFallback,
+  };
 }
 
 export async function fetchWordDetail(id: number): Promise<WordDetail | null> {

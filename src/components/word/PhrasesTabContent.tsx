@@ -1,38 +1,75 @@
 import React from 'react';
-import { Search, Volume2 } from 'lucide-react';
+import { Loader2, PlusCircle, Search, Volume2 } from 'lucide-react';
 import { speakJapanese } from '../../lib/furigana';
 
 export interface PhraseItem {
   jp: string;
   reading?: string;
   mm: string;
-  en?: string;
   tag: string;
 }
 
 interface PhrasesTabContentProps {
+  headword: string;
   examples: PhraseItem[];
   translating: boolean;
+  loadingMore: boolean;
+  hasMore: boolean;
   ttsSpeed: number;
+  onLoadMore: () => void;
   onQuickSearch: (query: string) => void;
 }
 
+function renderHighlightedJp(sentence: string, headword: string) {
+  if (!headword || !sentence.includes(headword)) return sentence;
+  const parts = sentence.split(headword);
+  return parts.map((part, i) => (
+    <React.Fragment key={i}>
+      {part}
+      {i < parts.length - 1 && (
+        <span className="text-rose-600 dark:text-rose-400 underline decoration-rose-300 dark:decoration-rose-700 underline-offset-4">
+          {headword}
+        </span>
+      )}
+    </React.Fragment>
+  ));
+}
+
 export const PhrasesTabContent: React.FC<PhrasesTabContentProps> = ({
+  headword,
   examples,
   translating,
+  loadingMore,
+  hasMore,
   ttsSpeed,
+  onLoadMore,
   onQuickSearch,
 }) => {
+  if (examples.length === 0 && translating) {
+    return (
+      <div className="p-8 text-center text-sm text-slate-500 font-mm flex items-center justify-center gap-2">
+        <Loader2 className="w-4 h-4 animate-spin text-rose-500" />
+        ဂျပန်လူမျိုးများ အမှန်တကယ်သုံးသော ဥပမာစာကြောင်း ၁၀+ ခု ရှာဖွေ၍ မြန်မာပြန်နေပါသည်...
+      </div>
+    );
+  }
+
   if (examples.length === 0) {
     return (
       <div className="p-8 text-center text-sm text-slate-500 font-mm">
-        ဤစာလုံးအတွက် ဥပမာစာကြောင်း မရှိသေးပါ။
+        ဤစာလုံးအတွက် ဥပမာစာကြောင်း မတွေ့သေးပါ။
       </div>
     );
   }
 
   return (
-    <div className="p-5 sm:p-6">
+    <div className="p-5 sm:p-6 space-y-4">
+      <div className="text-xs text-slate-500 dark:text-slate-400 font-mm flex items-center justify-between">
+        <span>
+          တကယ့်ဂျပန်လူမျိုးများ သုံးနှုန်းသော ဥပမာစာကြောင်း ({examples.length}) ခု (ဂျပန် → မြန်မာ တိုက်ရိုက်)
+        </span>
+      </div>
+
       <div className="divide-y divide-slate-100 dark:divide-slate-800">
         {examples.map((ex, idx) => (
           <div
@@ -40,31 +77,26 @@ export const PhrasesTabContent: React.FC<PhrasesTabContentProps> = ({
             className="py-3.5 first:pt-0 last:pb-0 flex items-start justify-between gap-3"
           >
             <div className="space-y-1 min-w-0 flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="text-base font-jp font-semibold text-slate-900 dark:text-white leading-relaxed break-words">
-                  {ex.jp}
+              <div className="flex items-start gap-2 flex-wrap">
+                <span className="text-xs font-bold text-slate-400 mt-1 shrink-0">
+                  {idx + 1}.
                 </span>
-                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500">
+                <span className="text-base font-jp font-semibold text-slate-900 dark:text-white leading-relaxed break-words flex-1">
+                  {renderHighlightedJp(ex.jp, headword)}
+                </span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 font-mm shrink-0">
                   {ex.tag}
                 </span>
               </div>
-              {ex.reading && (
-                <div className="text-xs font-jp text-slate-400 break-words">{ex.reading}</div>
-              )}
               {ex.mm ? (
-                <div className="text-sm font-semibold text-rose-700 dark:text-rose-300 font-mm break-words">
+                <div className="pl-5 text-sm font-semibold text-rose-700 dark:text-rose-300 font-mm break-words leading-relaxed">
                   {ex.mm}
                 </div>
               ) : translating ? (
-                <div className="text-xs text-slate-400 font-mm animate-pulse">
+                <div className="pl-5 text-xs text-slate-400 font-mm animate-pulse">
                   မြန်မာပြန်ဆိုနေသည်...
                 </div>
               ) : null}
-              {ex.en && (
-                <div className="text-xs text-slate-500 dark:text-slate-400 break-words">
-                  {ex.en}
-                </div>
-              )}
             </div>
 
             <div className="flex items-center gap-1 shrink-0">
@@ -88,6 +120,29 @@ export const PhrasesTabContent: React.FC<PhrasesTabContentProps> = ({
           </div>
         ))}
       </div>
+
+      {hasMore && (
+        <div className="pt-2">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={onLoadMore}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-sky-400 hover:text-sky-600 px-4 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 transition cursor-pointer disabled:opacity-50 font-mm"
+          >
+            {loadingMore ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                ဂျပန်ဥပမာအသစ်များ ထပ်ယူနေသည်...
+              </>
+            ) : (
+              <>
+                <PlusCircle className="w-4 h-4" />
+                နောက်ထပ် ဂျပန်ဥပမာ ၁၀ ခု ထပ်ကြည့်မည်
+              </>
+            )}
+          </button>
+        </div>
+      )}
     </div>
   );
 };

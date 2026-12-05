@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { downloadAndInstallOfflinePack } from '../lib/api';
 import { speakJapanese } from '../lib/furigana';
+import { getCachedDirectMm } from '../lib/jpNativeSources';
 import { kanaToMyanmarPhonetic } from '../lib/kana';
 import { getOfflineStats } from '../lib/offlineDb';
 import type { AppSettings, BookmarkItem, WordSummary } from '../types';
@@ -182,12 +183,9 @@ export const StudyCenter: React.FC<StudyCenterProps> = ({
                     )}
                   </div>
                   <div className="pt-3 border-t border-slate-100 dark:border-slate-800 w-full space-y-1">
-                    {current.summaryMm && (
-                      <div className="text-lg font-bold text-slate-900 dark:text-white font-mm">
-                        {current.summaryMm}
-                      </div>
-                    )}
-                    <div className="text-sm text-slate-500">{current.summaryEn}</div>
+                    <div className="text-lg font-bold text-slate-900 dark:text-white font-mm">
+                      {current.summaryMm || getCachedDirectMm(current.kanji) || current.defJp || ''}
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -389,7 +387,7 @@ export const StudyCenter: React.FC<StudyCenterProps> = ({
                     </span>
                   </div>
                   <div className="text-xs text-slate-600 dark:text-slate-300 font-mm truncate mt-0.5">
-                    {b.word.summaryMm || b.word.summaryEn}
+                    {b.word.summaryMm || getCachedDirectMm(b.word.kanji) || b.word.defJp || ''}
                   </div>
                 </button>
                 <button

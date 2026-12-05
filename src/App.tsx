@@ -287,7 +287,7 @@ export const App: React.FC = () => {
                       setQuery(e.target.value);
                       setMobileShowDetail(false);
                     }}
-                    placeholder="ဂျပန်စာ၊ Romaji၊ မြန်မာ သို့မဟုတ် English ဖြင့် ရှာပါ..."
+                    placeholder="ဂျပန်စာ (漢字/かな)၊ Romaji သို့မဟုတ် မြန်မာလို ရှာပါ..."
                     className="w-full rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 focus:border-sky-500 pl-11 pr-10 py-3 text-sm sm:text-base focus:outline-none transition font-mm"
                   />
                   {query && (
