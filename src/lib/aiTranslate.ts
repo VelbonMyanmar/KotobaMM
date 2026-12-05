@@ -7,13 +7,63 @@ import {
 } from './jpNativeSources';
 import { cacheWordDetailOffline } from './offlineDb';
 
-// Bump version whenever translation / sentence architecture improves so stale caches refresh
-export const CURRENT_TRANS_VER = 3;
+// v4: Cross-reference resolved JP-JP definitions + Strict Literary Burmese (စာရေးဟန်) normalizer
+export const CURRENT_TRANS_VER = 4;
 
 /**
- * Converts machine-translation endings into accurate Burmese lexicographical dictionary phrasing:
- *  - Japanese nominalized definitions ending in 〜こと / 〜事 -> "...ခြင်း။" (never "...ပါ။")
- *  - Japanese plain dictionary definitions (without imperative ください/なさい) -> "...သည်။"
+ * Converts colloquial spoken Burmese (စကားပြောဟန်) into formal, clear, easy-to-read
+ * Literary Burmese dictionary prose (စာဆန်သော အဘိဓာန်စာရေးဟန်).
+ * Never allows spoken endings like ဗျ / တယ် / ရဲ့ / နဲ့ / ဖို့ / ဘူး / တာ in definitions!
+ */
+export function toLiteraryBurmese(raw: string): string {
+  let s = raw.trim();
+  if (!s) return '';
+
+  // 1. Remove ALL colloquial interjections / spoken politeness particles
+  s = s.replace(
+    /(?:ဗျာ|ဗျို့|ဗျား|ဗျ|ရှင့်|နော်|ကွာ|ကွယ်|ကွ|ပေါ့|ဟေ့|နော)(?=[။\s,၊!?]|$)/g,
+    ''
+  );
+
+  // 2. Replace colloquial connectors & postpositions with clean literary Burmese
+  s = s
+    .replace(/ဒါပေမယ့်|ဒါပေမဲ့/g, 'သို့သော်')
+    .replace(/ဘာလို့လဲဆိုတော့|ဘာကြောင့်လဲဆိုတော့/g, 'အကြောင်းမှာ')
+    .replace(/လိုမျိုး/g, 'ကဲ့သို့')
+    .replace(/အဲ့ဒီ|အဲဒီ/g, 'ထို')
+    .replace(/ဒီလို/g, 'ဤသို့')
+    .replace(/ဘယ်လို/g, 'မည်သို့')
+    .replace(/ဖို့အတွက်/g, 'ရန်အတွက်')
+    .replace(/ဖို့(?=[။\s,၊]|$)/g, 'ရန်')
+    .replace(/ကနေ(?=[။\s,၊]|$)/g, 'မှ')
+    .replace(/ရဲ့(?=[။\s,၊]|$)/g, '၏')
+    .replace(/နဲ့(?=[။\s,၊]|$)/g, 'နှင့်')
+    .replace(/ဆိုတာ(?=[။\s,၊]|$)/g, 'ဆိုသည်မှာ')
+    .replace(/(ဖြစ်|ရှိ|နေ|မဟုတ်|မရှိ|မဖြစ်)လို့(?=[။\s,၊]|$)/g, '$1သောကြောင့်')
+    .replace(/ခေါ်လို့(?=[။\s,၊]|$)/g, 'ခေါ်၍')
+    .replace(/ဆိုလို့(?=[။\s,၊]|$)/g, 'ဟုဆို၍')
+    .replace(
+      /(အရာ|လူ|စကားလုံး|စာလုံး|အချက်|အချိန်|နေရာ|ပစ္စည်း|ကိစ္စ|အကြောင်းအရာ|ခံစားချက်|အပြုအမူ|အခြေအနေ|အရာဝတ္ထု)တွေ/g,
+      '$1များ'
+    )
+    .replace(
+      /(နေ|ဖြစ်|ရှိ|ခဲ့|လိုက်|ထား|ပေး|လုပ်|သုံး|ပြော|ကြိုက်|နှစ်သက်|စား|သောက်|မြင်|ကြား|သိ|ရ|သွား|လာ|ခံစား|ထင်|ယူ|ပြ)တဲ့/g,
+      '$1သော'
+    )
+    .replace(/မယ့်/g, 'မည့်');
+
+  // 3. Upgrade overly casual "ကြိုက်" verb phrasing to polished "ကြိုက်နှစ်သက်"
+  s = s.replace(/ကြိုက်(တယ်|သည်|တာ|ခြင်း|ပါ)/g, 'ကြိုက်နှစ်သက်$1');
+
+  return s.replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
+ * Normalizes a translated Japanese-to-Japanese (国語辞典) definition into formal,
+ * natural Literary Burmese dictionary prose:
+ *  - 〜こと / 〜事 -> "...ခြင်း။" (or "...မှု။")
+ *  - 〜さま / 〜様子 / 〜状態 / 〜状況 -> literary "...အခြေအနေ။" / "...ပုံစံ။"
+ *  - Plain verb definitions -> "...သည်။" (never spoken "...တယ်" or imperative "...ပါ။")
  */
 export function normalizeMmDictionaryDef(jpDef: string, rawMm: string): string {
   if (!rawMm.trim()) return '';
@@ -24,29 +74,100 @@ export function normalizeMmDictionaryDef(jpDef: string, rawMm: string): string {
     .filter(Boolean);
   const mmClauses = rawMm
     .split('။')
-    .map((s) => s.trim())
+    .map((s) => toLiteraryBurmese(s))
     .filter(Boolean);
 
   const fixed = mmClauses.map((mc, idx) => {
     const jc = jpClauses[Math.min(idx, jpClauses.length - 1)] || jpDef;
     const isKotoNominal = /(?:こと|事)[）)]*$/.test(jc);
+    const isStateNominal = /(?:さま|様|様子|状態|状況)[）)]*$/.test(jc);
     const isTrueImperative = /(?:ください|なさい|しろ|せよ)$/.test(jc);
 
+    // Strip any lingering spoken negative endings first
+    let out = mc
+      .replace(/မဟုတ်ဘူး$/, 'မဟုတ်ပေ')
+      .replace(/မရှိဘူး$/, 'မရှိပေ')
+      .replace(/မဖြစ်ဘူး$/, 'မဖြစ်ပေ')
+      .replace(/မရဘူး$/, 'မရပေ')
+      .replace(/ပါဘူး$/, 'ပါချေ')
+      .replace(/ဘူး$/, 'ပေ');
+
     if (isKotoNominal) {
-      if (/(?:ပါတယ်|ပါသည်|ပါ|စေရန်|ရန်|ဖို့|သည်|တယ်)$/.test(mc)) {
-        return mc.replace(/(?:ပါတယ်|ပါသည်|ပါ|စေရန်|ရန်|ဖို့|သည်|တယ်)$/, 'ခြင်း');
+      if (/(?:ပါတယ်|ပါသည်|နေတယ်|နေသည်|နေတာ|ခဲ့တယ်|ခဲ့သည်|လိုက်ပါ|လိုက်တယ်|ပါ|စေရန်|ရန်|ဖို့|သည်|တယ်|တာ|မယ်|မည်)$/.test(out)) {
+        out = out.replace(
+          /(?:ပါတယ်|ပါသည်|နေတယ်|နေသည်|နေတာ|ခဲ့တယ်|ခဲ့သည်|လိုက်ပါ|လိုက်တယ်|ပါ|စေရန်|ရန်|ဖို့|သည်|တယ်|တာ|မယ်|မည်)$/,
+          'ခြင်း'
+        );
       }
-      return mc;
+      return out;
     }
 
-    if (!isTrueImperative && /ပါ$/.test(mc)) {
-      return mc.replace(/ပါ$/, 'သည်');
+    if (isStateNominal) {
+      if (!/(?:အခြေအနေ|ပုံစံ|အမူအရာ|ဟန်|သဘော|ခြင်း|မှု)$/.test(out)) {
+        if (/(?:နေတယ်|နေသည်|နေတာ)$/.test(out)) {
+          return out.replace(/(?:နေတယ်|နေသည်|နေတာ)$/, 'နေသော အခြေအနေ');
+        }
+        if (/(?:ပါတယ်|ပါသည်|တယ်|သည်|တာ)$/.test(out)) {
+          return out.replace(/(?:ပါတယ်|ပါသည်|တယ်|သည်|တာ)$/, 'သော အခြေအနေ');
+        }
+      }
+      return out;
     }
 
-    return mc;
+    // Standard literary dictionary sentence endings
+    out = out
+      .replace(/ပါတယ်$/, 'သည်')
+      .replace(/နေတယ်$/, 'နေသည်')
+      .replace(/ခဲ့တယ်$/, 'ခဲ့သည်')
+      .replace(/လိုက်တယ်$/, 'သည်')
+      .replace(/(?<!ဟို|မို)တယ်$/, 'သည်')
+      .replace(/မယ်$/, 'မည်')
+      .replace(/နေတာ$/, 'နေခြင်း')
+      .replace(/ဖြစ်တာ$/, 'ဖြစ်ခြင်း')
+      .replace(/လုပ်တာ$/, 'ပြုလုပ်ခြင်း')
+      .replace(/တာ$/, 'ခြင်း');
+
+    if (!isTrueImperative && /(?:လိုက်ပါ|ပါ)$/.test(out)) {
+      out = out.replace(/(?:လိုက်ပါ|ပါ)$/, 'သည်');
+    }
+
+    return out;
   });
 
   return fixed.join('။ ') + '။';
+}
+
+/**
+ * Normalizes concise headword translations (e.g. 好き -> ကြိုက်နှစ်သက်ခြင်း, 食べる -> စားသည်)
+ * so headword meanings are ALWAYS clean literary Burmese, never colloquial!
+ */
+export function normalizeMmHeadword(rawMm: string, posPrimary: string[] = []): string {
+  let s = toLiteraryBurmese(rawMm).replace(/[။。]+$/g, '').trim();
+  if (!s) return '';
+
+  const isPureVerb = posPrimary.some((p) => /^v[15k]|^vs-i$/.test(p));
+  const isNounOrNaAdj =
+    !isPureVerb && posPrimary.some((p) => p === 'n' || p === 'adj-na' || p === 'vs');
+
+  s = s
+    .replace(/မဟုတ်ဘူး$/, 'မဟုတ်ပေ')
+    .replace(/မရှိဘူး$/, 'မရှိပေ')
+    .replace(/ပါဘူး$/, 'ပါချေ')
+    .replace(/ဘူး$/, 'ပေ')
+    .replace(/ပါတယ်$/, isNounOrNaAdj ? 'ခြင်း' : 'သည်')
+    .replace(/နေတယ်$/, isNounOrNaAdj ? 'နေခြင်း' : 'နေသည်')
+    .replace(/(?<!ဟို|မို)တယ်$/, isNounOrNaAdj ? 'ခြင်း' : 'သည်')
+    .replace(/မယ်$/, 'မည်')
+    .replace(/တာ$/, 'ခြင်း')
+    .replace(/(?:လိုက်ပါ|ပါ)$/, isNounOrNaAdj ? 'ခြင်း' : 'သည်');
+
+  if (isNounOrNaAdj && /သည်$/.test(s)) {
+    s = s.replace(/သည်$/, 'ခြင်း');
+  }
+  if (s === 'ကြိုက်') {
+    s = 'ကြိုက်နှစ်သက်ခြင်း';
+  }
+  return s;
 }
 
 async function fetchJaToMmRaw(text: string): Promise<string> {
@@ -80,7 +201,6 @@ async function fetchJaToMmRaw(text: string): Promise<string> {
 export async function translateJaToMmBatch(lines: string[]): Promise<string[]> {
   if (lines.length === 0) return [];
 
-  // Process in safe chunks of up to 14 lines so URL length & line alignment stay rock-solid
   const results: string[] = [];
   const CHUNK_SIZE = 14;
 
@@ -102,15 +222,17 @@ export async function translateJaToMmBatch(lines: string[]): Promise<string[]> {
 }
 
 /**
- * Pure Japanese-to-Japanese (国語辞典) -> Direct Japanese-to-Myanmar (ja -> my) enrichment:
- *  1. Uses offline Japanese Wiktionary definitions (or fetches live ja.wiktionary.org if missing)
- *  2. Directly translates the Japanese headword + ALL JP-JP definitions (ja -> my ONLY!)
+ * Pure Japanese-to-Japanese (国語辞典) -> Direct Literary Burmese (ja -> my) enrichment:
+ *  1. Uses cross-reference-resolved JP-JP definitions (or live ja.wiktionary.org fallback)
+ *  2. Directly translates the Japanese headword + ALL JP-JP definitions into Literary Burmese
  *  3. Gathers at least 10-12 authentic native Japanese sentences (TALPCo + Wiktionary + Massif 30M)
  *     and translates ALL of them directly ja -> my!
  */
 export async function autoTranslateWordAll(word: WordDetail): Promise<AiEnrichmentResult> {
-  // 1. Ensure Japanese-to-Japanese (国語辞典) definitions exist
-  let jpDefs = [...(word.defsJp || [])];
+  // 1. Ensure clean non-stub Japanese-to-Japanese (国語辞典) definitions exist
+  let jpDefs = (word.defsJp || []).filter(
+    (d) => d && !/(?:参照|を見よ|の漢字表記|の別表記)[。.]?$/.test(d)
+  );
   if (jpDefs.length === 0) {
     jpDefs = await fetchLiveJpDefinitions(word.kanji, word.kana);
   }
@@ -125,7 +247,6 @@ export async function autoTranslateWordAll(word: WordDetail): Promise<AiEnrichme
 
   const nativeRawExamples: Array<{ jp: string; tag: string }> = [];
 
-  // 2a. Authentic Japanese Wiktionary usage examples (offline)
   for (const wex of word.wiktExamples || []) {
     if (wex && !seenJp.has(wex) && nativeRawExamples.length < 4) {
       seenJp.add(wex);
@@ -133,7 +254,6 @@ export async function autoTranslateWordAll(word: WordDetail): Promise<AiEnrichme
     }
   }
 
-  // 2b. Authentic Native Japanese sentences from Massif.la (30M corpus ranked by naturalness)
   const targetAdditional = Math.max(12 - existingParallelCount - nativeRawExamples.length, 10);
   const massif = await fetchMassifExamples(word.kanji, word.kana, seenJp, targetAdditional);
   for (const mSent of massif.items) {
@@ -143,7 +263,6 @@ export async function autoTranslateWordAll(word: WordDetail): Promise<AiEnrichme
     }
   }
 
-  // 2c. Offline Japanese Tatoeba fallback ONLY if completely offline and Massif returned 0
   if (nativeRawExamples.length + existingParallelCount < 5) {
     for (const s of word.senses) {
       for (const ex of s.examples || []) {
@@ -170,11 +289,10 @@ export async function autoTranslateWordAll(word: WordDetail): Promise<AiEnrichme
 
   const [headArr, rawDefsMm, exMmArr] = await Promise.all([headPromise, defsPromise, exPromise]);
 
-  const headMmRaw = (headArr[0] || '').replace(/[။。]+$/g, '').trim();
+  const headMmClean = word.summaryMm || normalizeMmHeadword(headArr[0] || '', word.posPrimary);
   const defsMm = jpDefs.map((jd, idx) => normalizeMmDictionaryDef(jd, rawDefsMm[idx] || ''));
 
-  // Cache clean direct JP->MM summary for Search Results / JLPT / History / Bookmarks
-  const finalSummaryMm = word.summaryMm || headMmRaw || defsMm[0] || '';
+  const finalSummaryMm = headMmClean || defsMm[0]?.replace(/။$/, '') || '';
   if (finalSummaryMm && !word.summaryMm) {
     setCachedDirectMm(word.kanji, finalSummaryMm);
   }
@@ -228,13 +346,14 @@ export async function loadMoreNativeExamples(
 }
 
 /**
- * Translates visible search / JLPT cards directly Japanese -> Myanmar in a single fast batch.
+ * Translates visible search / JLPT cards directly Japanese -> Literary Myanmar in one batch.
  */
 export async function batchTranslateWordsDirectMm(
   words: WordSummary[]
 ): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  const missing: string[] = [];
+  const missing: WordSummary[] = [];
+  const seenMissing = new Set<string>();
 
   for (const w of words) {
     if (w.summaryMm) {
@@ -246,19 +365,20 @@ export async function batchTranslateWordsDirectMm(
       out[w.kanji] = cached;
       continue;
     }
-    if (!missing.includes(w.kanji)) {
-      missing.push(w.kanji);
+    if (!seenMissing.has(w.kanji)) {
+      seenMissing.add(w.kanji);
+      missing.push(w);
     }
   }
 
   if (missing.length > 0) {
     const batch = missing.slice(0, 24);
-    const translated = await translateJaToMmBatch(batch);
-    batch.forEach((kanji, idx) => {
-      const clean = (translated[idx] || '').replace(/[။。]+$/g, '').trim();
+    const translated = await translateJaToMmBatch(batch.map((b) => b.kanji));
+    batch.forEach((w, idx) => {
+      const clean = normalizeMmHeadword(translated[idx] || '', w.posPrimary);
       if (clean) {
-        setCachedDirectMm(kanji, clean);
-        out[kanji] = clean;
+        setCachedDirectMm(w.kanji, clean);
+        out[w.kanji] = clean;
       }
     });
   }
@@ -267,7 +387,7 @@ export async function batchTranslateWordsDirectMm(
 }
 
 /**
- * Translates Kanji directly from Japanese (literal / kunyomi) -> Myanmar (ZERO English!).
+ * Translates Kanji directly from Japanese (literal / kunyomi) -> Literary Myanmar (ZERO English!).
  */
 export async function batchTranslateKanjiDirectMm(
   kanjiList: KanjiDetail[]
@@ -286,7 +406,6 @@ export async function batchTranslateKanjiDirectMm(
       out[k.literal] = cached;
       continue;
     }
-    // Translate using primary Japanese kunyomi (e.g. たべる, あらわす) or Kanji literal directly
     const cleanKuns = (k.kunyomi || [])
       .map((x) => x.replace(/[-.]/g, '').trim())
       .filter((x) => x.length >= 2)
@@ -299,7 +418,7 @@ export async function batchTranslateKanjiDirectMm(
     const batch = toTranslate.slice(0, 20);
     const mmArr = await translateJaToMmBatch(batch.map((b) => b.jpInput));
     batch.forEach((item, idx) => {
-      const clean = (mmArr[idx] || '').replace(/[။。]+$/g, '').trim();
+      const clean = normalizeMmHeadword(mmArr[idx] || '');
       if (clean) {
         setCachedDirectMm(`kanji:${item.literal}`, clean);
         out[item.literal] = clean;

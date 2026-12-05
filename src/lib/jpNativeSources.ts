@@ -6,7 +6,7 @@
  *  4. Fast persistent localStorage direct ja->my meaning cache
  */
 
-const DIRECT_MM_CACHE_KEY = 'kotobamm_direct_jamm_v1';
+const DIRECT_MM_CACHE_KEY = 'kotobamm_direct_jamm_v2';
 let memCache: Record<string, string> | null = null;
 const massifPoolCache = new Map<string, string[]>();
 
@@ -169,12 +169,13 @@ export async function fetchLiveJpDefinitions(kanji: string, kana?: string): Prom
           inMeaningSub = false;
           continue;
         }
-        // Keep clean Japanese definition lines
+        // Keep clean Japanese definition lines (strictly skip cross-reference stubs like 参照/漢字表記!)
         if (
           line.length >= 6 &&
           line.length <= 180 &&
           /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]/.test(line) &&
           !/^[（(]?(?:出典|例|用例|→|⇒)/.test(line) &&
+          !/(?:参照|を見よ|の漢字表記|の別表記|の異体字|の仮名表記)[。.]?$/.test(line) &&
           !defs.includes(line)
         ) {
           defs.push(line.replace(/^\d+\.\s*/, ''));

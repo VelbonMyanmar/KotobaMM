@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.5.0",
+  "versionCode": 9,
+  "versionName": "1.5.1",
   "apkUrl": "https://raw.githubusercontent.com/VelbonMyanmar/KotobaMM/main/releases/KotobaMM-Android-v1.0.0.apk",
-  "releaseNotesMm": "ဂျပန်–ဂျပန် (国語辞典) မှ မြန်မာသို့ တိုက်ရိုက်ဘာသာပြန်စနစ် (English ဖယ်ရှားပြီး) နှင့် တကယ့်ဂျပန်အသုံး ဥပမာစာကြောင်း ၁၀+ ခု ထပ်မံထည့်သွင်းပြီး။"
+  "releaseNotesMm": "Definition များကို စကားပြောဟန်ဖယ်ရှား၍ စာဆန်သော မြန်မာအဘိဓာန်စာရေးဟန် (〜ခြင်း / 〜မှု / 〜သည်) သို့ ပြောင်းလဲပြီး 参照 အညွှန်း ၁၆,၃၇၈ ခုအား မူရင်းအဓိပ္ပာယ်အစစ်များဖြင့် ချိတ်ဆက်ပြီး။"
 }
