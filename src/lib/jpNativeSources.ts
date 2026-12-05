@@ -195,59 +195,7 @@ export async function fetchLiveJpDefinitions(kanji: string, kana?: string): Prom
  * Directly translates a Myanmar search query into Japanese candidate terms (my -> ja)
  * with ZERO English intermediate pivot!
  */
-export async function translateBurmeseToJapaneseCandidates(mmQuery: string): Promise<string[]> {
-  const q = mmQuery.trim();
-  if (!q) return [];
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
-    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=my&tl=ja&dt=t&dt=at&q=${encodeURIComponent(
-      q
-    )}`;
-    const res = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(timer);
-    if (!res.ok) return [];
-    const data = await res.json();
-    const cands = new Set<string>();
-
-    const primary = Array.isArray(data?.[0])
-      ? data[0]
-          .map((seg: unknown[]) => (typeof seg?.[0] === 'string' ? seg[0] : ''))
-          .join('')
-          .trim()
-      : '';
-    if (primary) cands.add(primary.replace(/[。、！？\s]+$/g, ''));
-
-    // Also inspect alternative Japanese translations (dt=at)
-    const altBlocks = data?.[5];
-    if (Array.isArray(altBlocks)) {
-      for (const blk of altBlocks) {
-        const opts = blk?.[2];
-        if (Array.isArray(opts)) {
-          for (const opt of opts.slice(0, 4)) {
-            if (typeof opt?.[0] === 'string' && opt[0].trim()) {
-              cands.add(opt[0].trim().replace(/[。、！？\s]+$/g, ''));
-            }
-          }
-        }
-      }
-    }
-
-    // Add stripped する forms (e.g., 公表する -> 公表) so dictionary headword lookup hits directly
-    const expanded = new Set<string>();
-    for (const c of cands) {
-      if (!c) continue;
-      expanded.add(c);
-      if (c.endsWith('する') && c.length >= 4) {
-        expanded.add(c.slice(0, -2));
-      }
-      if (c.endsWith('します') && c.length >= 5) {
-        expanded.add(c.slice(0, -3));
-      }
-    }
-
-    return Array.from(expanded).slice(0, 6);
-  } catch {
-    return [];
-  }
+export async function translateBurmeseToJapaneseCandidates(_mmQuery: string): Promise<string[]> {
+  // Pure offline/DB search against AI-curated Myanmar dictionary entries (no Google Translate)
+  return [];
 }

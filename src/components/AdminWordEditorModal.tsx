@@ -96,7 +96,7 @@ export const AdminWordEditorModal: React.FC<AdminWordEditorModalProps> = ({
         usageMm,
         defsJp: cleanDefs.map((d) => d.jp.trim()),
         defsMm: cleanDefs.map((d) => d.mm.trim()),
-        examples: examples.filter((e) => e.jp.trim() && e.mm.trim()),
+        examples: examples.filter((e) => e.jp.trim()),
       });
       if (!res.ok || !res.aiEnriched) {
         setErrorMsg(res.error || 'သိမ်းဆည်းမှု မအောင်မြင်ပါ။');
