@@ -5,6 +5,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getLanUrls, registerMobileAndTtsRoutes } from './mobileRoutes.ts';
+import { registerAdminRoutes } from './adminRoutes.ts';
 import {
   getWordSentencePatterns,
   isJapanese,
@@ -714,6 +715,7 @@ Include 3 collocations and 3 practical example sentences.`;
 });
 
 const PORT = Number(process.env.PORT) || 3001;
+registerAdminRoutes(app, db, ROOT_DIR);
 const { startTunnel } = registerMobileAndTtsRoutes(app, ROOT_DIR, PORT);
 
 // Serve built PWA static frontend in production

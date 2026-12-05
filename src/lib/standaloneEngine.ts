@@ -1,4 +1,5 @@
 import type {
+  AiEnrichmentResult,
   ExampleSentence,
   KanjiDetail,
   RadicalInfo,
@@ -25,6 +26,7 @@ interface BundledWord extends WordSummary {
   defsJp?: string[];
   wiktExamples?: string[];
   senses: WordSense[];
+  aiEnriched?: AiEnrichmentResult | null;
 }
 
 interface BundledRadical {
@@ -246,7 +248,7 @@ export async function standaloneSearch(rawQuery: string, limit = 45): Promise<Se
 
 export async function standaloneWordDetail(id: number): Promise<WordDetail | null> {
   const cachedIdb = await getOfflineWordDetail(id);
-  if (cachedIdb?.aiEnriched?.transVer === CURRENT_TRANS_VER) return cachedIdb;
+  if ((cachedIdb?.aiEnriched?.transVer || 0) >= CURRENT_TRANS_VER) return cachedIdb;
 
   const b = await loadMobileBundle();
   const w = b.wordById.get(id);
@@ -277,7 +279,8 @@ export async function standaloneWordDetail(id: number): Promise<WordDetail | nul
     kanjiDetails,
     parallelSentences,
     aiEnriched:
-      cachedIdb?.aiEnriched?.transVer === CURRENT_TRANS_VER ? cachedIdb.aiEnriched : null,
+      w.aiEnriched ||
+      ((cachedIdb?.aiEnriched?.transVer || 0) >= CURRENT_TRANS_VER ? cachedIdb?.aiEnriched : null),
   };
 }
 

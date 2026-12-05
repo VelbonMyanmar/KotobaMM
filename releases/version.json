@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.5.1",
+  "versionCode": 10,
+  "versionName": "1.6.0",
   "apkUrl": "https://raw.githubusercontent.com/VelbonMyanmar/KotobaMM/main/releases/KotobaMM-Android-v1.0.0.apk",
-  "releaseNotesMm": "Definition များကို စကားပြောဟန်ဖယ်ရှား၍ စာဆန်သော မြန်မာအဘိဓာန်စာရေးဟန် (〜ခြင်း / 〜မှု / 〜သည်) သို့ ပြောင်းလဲပြီး 参照 အညွှန်း ၁၆,၃၇၈ ခုအား မူရင်းအဓိပ္ပာယ်အစစ်များဖြင့် ချိတ်ဆက်ပြီး။"
+  "releaseNotesMm": "Admin မြန်မာဘာသာပြန် ကိုယ်တိုင်ပြင်ဆင်မှုစနစ်၊ Gemini AI ကြိုတင်ဘာသာပြန်သိမ်းဆည်းစနစ်နှင့် စာဆန်သော အဘိဓာန်စာရေးဟန် v1.6.0 အသစ်မွမ်းမံချက်။"
 }

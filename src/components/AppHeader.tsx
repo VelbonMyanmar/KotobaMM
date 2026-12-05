@@ -1,5 +1,6 @@
 import React from 'react';
-import { Bookmark, Download, GraduationCap, Menu, Search, Settings } from 'lucide-react';
+import { Bookmark, Download, GraduationCap, Menu, Search, Settings, ShieldCheck } from 'lucide-react';
+import { isLocalAdminServer } from '../lib/adminApi';
 import type { MainView } from './SidebarDrawer';
 
 interface AppHeaderProps {
@@ -9,6 +10,7 @@ interface AppHeaderProps {
   onSelectView: (v: MainView) => void;
   onOpenDownload: () => void;
   onOpenSettings: () => void;
+  onOpenAdmin?: () => void;
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
@@ -18,7 +20,9 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   onSelectView,
   onOpenDownload,
   onOpenSettings,
+  onOpenAdmin,
 }) => {
+  const showAdmin = isLocalAdminServer();
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2">
@@ -94,6 +98,18 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
         {/* Right Actions */}
         <div className="flex items-center gap-1.5">
+          {showAdmin && onOpenAdmin && (
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white px-2.5 sm:px-3 py-1.5 text-xs font-bold transition cursor-pointer"
+              title="Admin စင်တာ (AI Pre-Translate & Editor)"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span className="font-mm">Admin</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenDownload}

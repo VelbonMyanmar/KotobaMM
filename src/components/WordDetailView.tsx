@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, ChevronLeft, Heart, ListPlus, Play, Share2 } from 'lucide-react';
+import { Check, ChevronLeft, Heart, ListPlus, Pencil, Play, Share2 } from 'lucide-react';
+import { isLocalAdminServer } from '../lib/adminApi';
 import {
   autoTranslateWordAll,
   CURRENT_TRANS_VER,
@@ -16,6 +17,7 @@ import type {
   WordSummary,
 } from '../types';
 import { ConjugationTable } from './ConjugationTable';
+import { AdminWordEditorModal } from './AdminWordEditorModal';
 import { KanjiTabContent } from './word/KanjiTabContent';
 import { type PhraseItem, PhrasesTabContent } from './word/PhrasesTabContent';
 import { WordTabContent } from './word/WordTabContent';
@@ -29,6 +31,7 @@ interface WordDetailViewProps {
   onInspectKanji: (literal: string) => void;
   onQuickSearch: (query: string) => void;
   onBackMobile?: () => void;
+  onAdminUpdatedWord?: (wordId: number, summaryMm: string, aiEnriched: AiEnrichmentResult) => void;
 }
 
 type DetailTab = 'word' | 'kanji' | 'conj' | 'phrases';
@@ -42,11 +45,14 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
   onInspectKanji,
   onQuickSearch,
   onBackMobile,
+  onAdminUpdatedWord,
 }) => {
+  const isAdmin = isLocalAdminServer();
   const [activeTab, setActiveTab] = useState<DetailTab>('word');
   const [aiData, setAiData] = useState<AiEnrichmentResult | null>(
-    word.aiEnriched?.transVer === CURRENT_TRANS_VER ? word.aiEnriched : null
+    (word.aiEnriched?.transVer || 0) >= CURRENT_TRANS_VER ? word.aiEnriched || null : null
   );
+  const [adminEditOpen, setAdminEditOpen] = useState(false);
   const [extraExamples, setExtraExamples] = useState<PhraseItem[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMoreExamples, setHasMoreExamples] = useState(true);
@@ -61,16 +67,19 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
     setHasMoreExamples(true);
 
     const cached =
-      word.aiEnriched && word.aiEnriched.transVer === CURRENT_TRANS_VER
+      word.aiEnriched && (word.aiEnriched.transVer || 0) >= CURRENT_TRANS_VER
         ? word.aiEnriched
         : null;
 
     setAiData(cached);
 
+    // Never overwrite Admin-curated or AI pre-translated entries (transVer >= 999)!
+    const isLockedPreTranslated = Boolean(cached && (cached.transVer || 0) >= 999);
     const needFetch =
-      !cached ||
-      (cached.defsJp?.length || word.defsJp?.length || 0) > (cached.defsMm?.length || 0) ||
-      (cached.examples?.length || 0) + (word.parallelSentences?.length || 0) < 10;
+      !isLockedPreTranslated &&
+      (!cached ||
+        (cached.defsJp?.length || word.defsJp?.length || 0) > (cached.defsMm?.length || 0) ||
+        (cached.examples?.length || 0) + (word.parallelSentences?.length || 0) < 10);
 
     if (needFetch) {
       setTranslating(true);
@@ -211,6 +220,17 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
         </div>
 
         <div className="flex items-center gap-1 shrink-0 relative">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setAdminEditOpen(true)}
+              className="inline-flex items-center gap-1 rounded-xl bg-amber-100 dark:bg-amber-950/70 hover:bg-amber-200 text-amber-800 dark:text-amber-300 px-2.5 py-1.5 text-xs font-bold mr-1 cursor-pointer font-mm"
+              title="မြန်မာဘာသာပြန် ကိုယ်တိုင်ပြင်ရန် (Admin)"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              ပြင်မည်
+            </button>
+          )}
           <button
             type="button"
             onClick={() => speakJapanese(word.kana || word.kanji, settings.ttsSpeed)}
@@ -333,6 +353,20 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
           ttsSpeed={settings.ttsSpeed}
           onLoadMore={() => void handleLoadMoreExamples()}
           onQuickSearch={onQuickSearch}
+        />
+      )}
+
+      {isAdmin && (
+        <AdminWordEditorModal
+          open={adminEditOpen}
+          word={word}
+          currentAiData={aiData}
+          currentExamples={allExamples}
+          onClose={() => setAdminEditOpen(false)}
+          onSaved={(updatedAi, updatedSummaryMm) => {
+            setAiData(updatedAi);
+            onAdminUpdatedWord?.(word.id, updatedSummaryMm, updatedAi);
+          }}
         />
       )}
     </div>

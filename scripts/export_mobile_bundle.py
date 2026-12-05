@@ -23,21 +23,24 @@ def export_bundle():
     t0 = time.time()
     conn = sqlite3.connect(DB_PATH)
 
-    print("Exporting standalone Pure JP-JP mobile words...")
+    print("Exporting standalone Pure JP-JP + Admin/AI Pre-translated mobile words...")
     rows = conn.execute(
         """
-        SELECT id, kanji_primary, kana_primary, romaji, is_common, jlpt, pitch,
-               pos_primary, summary_mm, def_jp, data_json
-        FROM words
-        WHERE jlpt IS NOT NULL OR is_common = 1
-        ORDER BY is_common DESC, COALESCE(jlpt, 0) DESC, id ASC
-        LIMIT 26000
+        SELECT w.id, w.kanji_primary, w.kana_primary, w.romaji, w.is_common, w.jlpt, w.pitch,
+               w.pos_primary, w.summary_mm, w.def_jp, w.data_json, a.enriched_json
+        FROM words w
+        LEFT JOIN ai_cache a ON a.word_id = w.id
+        WHERE w.jlpt IS NOT NULL OR w.is_common = 1 OR a.word_id IS NOT NULL
+        ORDER BY CASE WHEN a.word_id IS NOT NULL THEN 0 ELSE 1 END,
+                 w.is_common DESC, COALESCE(w.jlpt, 0) DESC, w.id ASC
+        LIMIT 26500
         """
     ).fetchall()
 
     words_out = []
     for r in rows:
         parsed = json.loads(r[10])
+        ai_enriched = json.loads(r[11]) if r[11] else None
         compact_senses = []
         for s in (parsed.get("senses") or [])[:4]:
             compact_senses.append({
@@ -50,7 +53,7 @@ def export_bundle():
                 "examples": (s.get("examples") or [])[:2],
             })
 
-        words_out.append({
+        entry = {
             "id": r[0],
             "kanji": r[1],
             "kana": r[2],
@@ -59,7 +62,7 @@ def export_bundle():
             "jlpt": r[5],
             "pitch": r[6],
             "posPrimary": json.loads(r[7] or "[]"),
-            "summaryMm": r[8] or "",
+            "summaryMm": r[8] or (ai_enriched.get("summaryMm") if ai_enriched else "") or "",
             "summaryEn": "",
             "defJp": r[9] or "",
             "kanjiForms": (parsed.get("kanji") or [])[:3],
@@ -67,7 +70,10 @@ def export_bundle():
             "defsJp": (parsed.get("defsJp") or [])[:8],
             "wiktExamples": (parsed.get("wiktExamples") or [])[:6],
             "senses": compact_senses,
-        })
+        }
+        if ai_enriched:
+            entry["aiEnriched"] = ai_enriched
+        words_out.append(entry)
 
     words_path = os.path.join(OUT_DIR, "mobile-words.json")
     with open(words_path, "w", encoding="utf-8") as f:

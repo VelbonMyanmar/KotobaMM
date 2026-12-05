@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Layers, Search, X } from 'lucide-react';
+import { AdminCenterModal } from './components/AdminCenterModal';
 import { AppDownloadModal } from './components/AppDownloadModal';
 import { AppHeader } from './components/AppHeader';
 import { JlptExplorer } from './components/JlptExplorer';
@@ -46,6 +47,7 @@ export const App: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [downloadOpen, setDownloadOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<RemoteVersionInfo | null>(null);
 
   const [query, setQuery] = useState('');
@@ -219,6 +221,7 @@ export const App: React.FC = () => {
         }}
         onOpenDownload={() => setDownloadOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenAdmin={() => setAdminOpen(true)}
       />
 
       <SidebarDrawer
@@ -393,6 +396,21 @@ export const App: React.FC = () => {
                         setMobileShowDetail(false);
                       }
                     }}
+                    onAdminUpdatedWord={(wordId, summaryMm, aiEnriched) => {
+                      setSelectedWord((prev) =>
+                        prev && prev.id === wordId ? { ...prev, summaryMm, aiEnriched } : prev
+                      );
+                      setSearchRes((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              words: prev.words.map((w) =>
+                                w.id === wordId ? { ...w, summaryMm } : w
+                              ),
+                            }
+                          : prev
+                      );
+                    }}
                   />
                 ) : null}
               </div>
@@ -415,6 +433,7 @@ export const App: React.FC = () => {
         onClose={() => setSettingsOpen(false)}
       />
       <AppDownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
+      <AdminCenterModal open={adminOpen} onClose={() => setAdminOpen(false)} />
       <UpdatePromptModal
         updateInfo={updateInfo}
         onDismiss={() => setUpdateInfo(null)}

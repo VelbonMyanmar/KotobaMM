@@ -8,7 +8,7 @@ import {
 import { cacheWordDetailOffline } from './offlineDb';
 
 // v4: Cross-reference resolved JP-JP definitions + Strict Literary Burmese (စာရေးဟန်) normalizer
-export const CURRENT_TRANS_VER = 4;
+export const CURRENT_TRANS_VER = 5;
 
 /**
  * Converts colloquial spoken Burmese (စကားပြောဟန်) into formal, clear, easy-to-read
@@ -274,12 +274,14 @@ export async function autoTranslateWordAll(word: WordDetail): Promise<AiEnrichme
     }
   }
 
-  // 3. Direct Japanese -> Myanmar translation (ZERO English!)
+  // 3. Direct Japanese -> Myanmar fallback (use kana for 'uk' / rare-kanji words like 擽ったい -> くすぐったい!)
+  const isUsuallyKana = word.senses.some((s) => (s.misc || []).includes('uk')) || !word.isCommon;
+  const jpHeadQuery = isUsuallyKana && word.kana ? word.kana : word.kanji;
   const cachedDirectHead = getCachedDirectMm(word.kanji);
   const needDirectHeadword = !word.summaryMm && !cachedDirectHead;
 
   const headPromise = needDirectHeadword
-    ? translateJaToMmBatch([word.kanji])
+    ? translateJaToMmBatch([jpHeadQuery])
     : Promise.resolve([word.summaryMm || cachedDirectHead]);
   const defsPromise = jpDefs.length > 0 ? translateJaToMmBatch(jpDefs) : Promise.resolve([]);
   const exPromise =
@@ -373,7 +375,9 @@ export async function batchTranslateWordsDirectMm(
 
   if (missing.length > 0) {
     const batch = missing.slice(0, 24);
-    const translated = await translateJaToMmBatch(batch.map((b) => b.kanji));
+    const translated = await translateJaToMmBatch(
+      batch.map((b) => (!b.isCommon && b.kana ? b.kana : b.kanji))
+    );
     batch.forEach((w, idx) => {
       const clean = normalizeMmHeadword(translated[idx] || '', w.posPrimary);
       if (clean) {

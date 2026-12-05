@@ -1,7 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 
-export const APP_VERSION_CODE = 9;
-export const APP_VERSION_NAME = '1.5.1';
+export const APP_VERSION_CODE = 10;
+export const APP_VERSION_NAME = '1.6.0';
 
 export const GITHUB_REPO_URL = 'https://github.com/VelbonMyanmar/KotobaMM';
 export const GITHUB_VERSION_URL =
