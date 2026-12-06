@@ -388,7 +388,7 @@ app.get('/api/word/:id', (req, res) => {
   const patterns = getWordSentencePatterns(row.kanji_primary, summary.posPrimary);
   const whereClause = patterns.map(() => `jp LIKE ?`).join(' OR ');
   const parallelRows = db
-    .prepare(`SELECT jp, mm, en, source FROM sentences WHERE ${whereClause} LIMIT 8`)
+    .prepare(`SELECT jp, mm, en, source FROM sentences WHERE ${whereClause} LIMIT 14`)
     .all(...patterns.map((p) => `%${p}%`)) as Array<{
     jp: string;
     mm: string;

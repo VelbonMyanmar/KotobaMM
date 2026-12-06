@@ -267,7 +267,7 @@ export async function standaloneWordDetail(id: number): Promise<WordDetail | nul
   const patterns = getWordSentencePatterns(w.kanji, w.posPrimary);
   const parallelSentences = b.sentences
     .filter((s) => patterns.some((pat) => s.jp.includes(pat)))
-    .slice(0, 8);
+    .slice(0, 14);
 
   return {
     ...toSummary(w),
