@@ -9,6 +9,7 @@ import { RadicalPicker } from './components/RadicalPicker';
 import { SearchResultsPane } from './components/SearchResultsPane';
 import { SettingsModal } from './components/SettingsModal';
 import { type MainView, SidebarDrawer } from './components/SidebarDrawer';
+import { SpecialLexiconExplorer } from './components/SpecialLexiconExplorer';
 import { StudyCenter } from './components/StudyCenter';
 import { UpdatePromptModal } from './components/UpdatePromptModal';
 import { WordDetailView } from './components/WordDetailView';
@@ -210,7 +211,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="safe-app-shell min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="safe-app-shell ambient-canvas min-h-screen flex flex-col text-slate-900 dark:text-slate-50">
       <AppHeader
         view={view}
         bookmarksCount={bookmarks.length}
@@ -237,12 +238,31 @@ export const App: React.FC = () => {
         onClose={() => setSidebarOpen(false)}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3 pb-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4 pb-10">
         {view === 'jlpt' && (
           <JlptExplorer
             settings={settings}
             onSelectWord={(w) => void handleSelectWord(w)}
             onInspectKanji={setInspectKanji}
+            onStartFlashcards={(words, title) => {
+              setActiveFlashcardDeck({ words, title });
+              setView('study');
+            }}
+          />
+        )}
+
+        {view === 'lexicon' && (
+          <SpecialLexiconExplorer
+            settings={settings}
+            bookmarks={bookmarks}
+            folders={folders}
+            onToggleBookmark={handleToggleBookmark}
+            onInspectKanji={setInspectKanji}
+            onQuickSearch={(q) => {
+              setQuery(q);
+              setView('dictionary');
+              setMobileShowDetail(false);
+            }}
             onStartFlashcards={(words, title) => {
               setActiveFlashcardDeck({ words, title });
               setView('study');
@@ -276,12 +296,12 @@ export const App: React.FC = () => {
         )}
 
         {view === 'dictionary' && (
-          <div className="space-y-4">
-            {/* Search Omnibox */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Search className="w-5 h-5 text-rose-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="space-y-6">
+            {/* Floating Glass Search Omnibox */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <div className="relative flex-1 group">
+                  <Search className="w-5 h-5 text-rose-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none transition-transform group-focus-within:scale-105" />
                   <input
                     ref={inputRef}
                     type="text"
@@ -291,9 +311,9 @@ export const App: React.FC = () => {
                       setMobileShowDetail(false);
                     }}
                     placeholder="ဂျပန်စာ (漢字/かな)၊ Romaji သို့မဟုတ် မြန်မာလို ရှာပါ..."
-                    className="w-full rounded-2xl bg-white dark:bg-slate-900 border-2 border-slate-200 dark:border-slate-800 focus:border-sky-500 pl-11 pr-10 py-3 text-sm sm:text-base focus:outline-none transition font-mm"
+                    className="w-full rounded-2xl bg-white/90 dark:bg-slate-900/80 backdrop-blur-xl ring-1 ring-slate-900/[0.08] dark:ring-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_8px_28px_-10px_rgba(15,23,42,0.08)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.1),0_12px_32px_-10px_rgba(0,0,0,0.5)] focus:ring-2 focus:ring-rose-500/45 focus:shadow-[0_12px_36px_-10px_rgba(244,63,94,0.2)] pl-12 pr-12 py-3.5 text-sm sm:text-base focus:outline-none transition-all font-mm placeholder:text-slate-400"
                   />
-                  {query && (
+                  {query ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -301,35 +321,39 @@ export const App: React.FC = () => {
                         setMobileShowDetail(false);
                         inputRef.current?.focus();
                       }}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-xl bg-slate-900/[0.05] dark:bg-white/[0.08] hover:bg-slate-900/[0.1] text-slate-500 cursor-pointer"
                     >
                       <X className="w-4 h-4" />
                     </button>
+                  ) : (
+                    <kbd className="hidden sm:inline-flex items-center absolute right-3.5 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.06] ring-1 ring-slate-900/[0.06] dark:ring-white/[0.08] text-[11px] font-mono text-slate-400 pointer-events-none">
+                      /
+                    </kbd>
                   )}
                 </div>
 
                 <button
                   type="button"
                   onClick={() => setRadicalOpen((r) => !r)}
-                  className={`shrink-0 inline-flex items-center gap-1.5 rounded-2xl border-2 px-3.5 py-3 text-xs sm:text-sm font-bold transition cursor-pointer ${
+                  className={`shrink-0 inline-flex items-center gap-2 rounded-2xl px-4 py-3.5 text-xs sm:text-sm font-bold cursor-pointer ${
                     radicalOpen
-                      ? 'bg-rose-600 border-rose-600 text-white'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200'
+                      ? 'bg-gradient-to-b from-rose-500 to-rose-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.3),0_8px_20px_-6px_rgba(244,63,94,0.5)]'
+                      : 'surface-card hover:ring-rose-400/50 hover:-translate-y-[1px] text-slate-700 dark:text-slate-200'
                   }`}
                 >
                   <Layers className="w-4 h-4" />
-                  <span className="hidden sm:inline">部首</span>
+                  <span className="hidden sm:inline font-jp">部首</span>
                 </button>
               </div>
 
               {!query && !mobileShowDetail && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                <div className="flex items-center gap-2 overflow-x-auto pb-1">
                   {QUICK_CHIPS.map((c) => (
                     <button
                       key={c}
                       type="button"
                       onClick={() => setQuery(c)}
-                      className="shrink-0 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-400 px-2.5 py-1 text-xs font-semibold font-jp cursor-pointer"
+                      className="shrink-0 rounded-xl surface-card hover:ring-rose-400/50 hover:-translate-y-[1px] px-3 py-1.5 text-xs font-semibold font-jp text-slate-700 dark:text-slate-200 cursor-pointer"
                     >
                       {c}
                     </button>
@@ -372,8 +396,20 @@ export const App: React.FC = () => {
 
               <div className={`lg:col-span-7 ${mobileShowDetail ? 'block' : 'hidden lg:block'}`}>
                 {loadingWord ? (
-                  <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-14 text-center text-sm text-slate-400 font-mm">
-                    စကားလုံး အချက်အလက် ရယူနေပါသည်...
+                  <div className="surface-card rounded-3xl p-8 space-y-6">
+                    <div className="flex items-center justify-between">
+                      <div className="h-10 w-40 rounded-xl skeleton-shimmer" />
+                      <div className="flex gap-2">
+                        <div className="h-9 w-9 rounded-full skeleton-shimmer" />
+                        <div className="h-9 w-9 rounded-full skeleton-shimmer" />
+                      </div>
+                    </div>
+                    <div className="h-10 w-full rounded-xl skeleton-shimmer" />
+                    <div className="space-y-3">
+                      <div className="h-5 w-2/3 rounded-lg skeleton-shimmer" />
+                      <div className="h-5 w-5/6 rounded-lg skeleton-shimmer" />
+                      <div className="h-5 w-1/2 rounded-lg skeleton-shimmer" />
+                    </div>
                   </div>
                 ) : selectedWord ? (
                   <WordDetailView

@@ -113,8 +113,8 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ open, onClos
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-3 sm:p-6">
-      <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-7 space-y-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop p-4 sm:p-6 tabular-nums">
+      <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-3xl modal-glass p-6 sm:p-8 space-y-6">
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
           <div>

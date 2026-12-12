@@ -84,9 +84,9 @@ export const JlptExplorer: React.FC<JlptExplorerProps> = ({
   const pageSize = 48;
 
   return (
-    <div className="space-y-5 pb-12">
+    <div className="space-y-6 pb-12 tabular-nums animate-card-in">
       {/* Level Header */}
-      <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-xs">
+      <div className="surface-card rounded-3xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2 font-mm">
@@ -104,7 +104,7 @@ export const JlptExplorer: React.FC<JlptExplorerProps> = ({
               onClick={() =>
                 onStartFlashcards(wordItems, `JLPT N${level} ဝေါဟာရ လေ့ကျင့်ခန်း`)
               }
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white px-4 py-2.5 text-xs font-bold shadow-xs transition cursor-pointer font-mm"
+              className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-b from-rose-500 to-rose-600 hover:from-rose-600 hover:to-rose-700 text-white px-4 py-2.5 text-xs font-extrabold btn-elevated cursor-pointer font-mm"
             >
               <Play className="w-3.5 h-3.5" />
               ဤစာမျက်နှာဖြင့် Flashcard လေ့ကျင့်မည်
@@ -178,8 +178,16 @@ export const JlptExplorer: React.FC<JlptExplorerProps> = ({
 
       {/* Grid Content */}
       {loading ? (
-        <div className="py-16 text-center text-sm text-slate-500 font-mm">
-          JLPT N{level} စာရင်း ရယူနေပါသည်...
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((idx) => (
+            <div key={idx} className="surface-card rounded-2xl p-4 space-y-3">
+              <div className="flex justify-between">
+                <div className="h-6 w-24 rounded-lg skeleton-shimmer" />
+                <div className="h-4 w-14 rounded-md skeleton-shimmer" />
+              </div>
+              <div className="h-4 w-4/5 rounded-md skeleton-shimmer" />
+            </div>
+          ))}
         </div>
       ) : mode === 'words' ? (
         wordItems.length === 0 ? (
@@ -187,13 +195,13 @@ export const JlptExplorer: React.FC<JlptExplorerProps> = ({
             စကားလုံး မတွေ့ပါ။
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {wordItems.map((w) => (
               <button
                 key={w.id}
                 type="button"
                 onClick={() => onSelectWord(w)}
-                className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 text-left hover:border-rose-400 hover:shadow-sm transition cursor-pointer flex flex-col justify-between gap-2"
+                className="surface-card surface-interactive rounded-2xl p-4 text-left cursor-pointer flex flex-col justify-between gap-2.5"
               >
                 <div>
                   <div className="flex items-baseline justify-between gap-2">
@@ -230,13 +238,13 @@ export const JlptExplorer: React.FC<JlptExplorerProps> = ({
           ဤအဆင့်အတွက် ခန်းဂျိစာရင်း မတွေ့ပါ။
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-4">
           {kanjiItems.map((k) => (
             <button
               key={k.literal}
               type="button"
               onClick={() => onInspectKanji(k.literal)}
-              className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 text-center hover:border-rose-500 transition cursor-pointer space-y-1.5"
+              className="surface-card surface-interactive rounded-2xl p-4 text-center cursor-pointer space-y-2"
             >
               <div className="text-4xl font-jp font-bold text-slate-900 dark:text-white">
                 {k.literal}

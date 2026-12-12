@@ -1,7 +1,9 @@
 import type {
   AiEnrichmentResult,
   ExampleSentence,
+  GrammarPoint,
   KanjiDetail,
+  LexiconCategorySummary,
   RadicalInfo,
   SearchResponse,
   WordDetail,
@@ -42,6 +44,7 @@ interface MobileBundle {
   kanjiByLit: Map<string, KanjiDetail>;
   radicals: Array<{ radical: string; strokeCount: number; kanjiSet: Set<string> }>;
   sentences: ExampleSentence[];
+  grammarList: GrammarPoint[];
 }
 
 let bundlePromise: Promise<MobileBundle> | null = null;
@@ -49,17 +52,20 @@ let bundlePromise: Promise<MobileBundle> | null = null;
 export function loadMobileBundle(): Promise<MobileBundle> {
   if (!bundlePromise) {
     bundlePromise = (async () => {
-      const [wordsRes, kanjiRes, radRes, sentRes] = await Promise.all([
+      const [wordsRes, kanjiRes, radRes, sentRes, gramRes] = await Promise.all([
         fetch('./data/mobile-words.json'),
         fetch('./data/mobile-kanji.json'),
         fetch('./data/mobile-radicals.json'),
         fetch('./data/mobile-sentences.json'),
+        fetch('./data/mobile-grammar.json').catch(() => null),
       ]);
 
       const words: BundledWord[] = await wordsRes.json();
       const kanjiList: KanjiDetail[] = await kanjiRes.json();
       const rawRads: BundledRadical[] = await radRes.json();
       const sentences: ExampleSentence[] = await sentRes.json();
+      const grammarList: GrammarPoint[] =
+        gramRes && gramRes.ok ? await gramRes.json().catch(() => []) : [];
 
       const wordById = new Map<number, BundledWord>();
       for (const w of words) wordById.set(w.id, w);
@@ -73,7 +79,7 @@ export function loadMobileBundle(): Promise<MobileBundle> {
         kanjiSet: new Set(r.kanji),
       }));
 
-      return { words, wordById, kanjiList, kanjiByLit, radicals, sentences };
+      return { words, wordById, kanjiList, kanjiByLit, radicals, sentences, grammarList };
     })();
   }
   return bundlePromise;
@@ -92,6 +98,7 @@ function toSummary(w: BundledWord): WordSummary {
     summaryMm: w.summaryMm,
     summaryEn: '',
     defJp: w.defJp || w.defsJp?.[0] || '',
+    categories: w.categories || [],
   };
 }
 
@@ -383,5 +390,130 @@ export async function standaloneJlpt(
   return {
     total: list.length,
     items: list.slice(offset, offset + 48).map(toSummary),
+  };
+}
+
+function getWordCats(w: BundledWord): string[] {
+  if (w.categories && w.categories.length > 0) return w.categories;
+  const out = new Set<string>();
+  for (const s of w.senses || []) {
+    for (const m of s.misc || []) {
+      if (m === 'on-mim') out.add('onomatopoeia');
+      if (m === 'proverb') out.add('kotowaza');
+      if (m === 'yoji') out.add('yoji');
+      if (m === 'id') out.add('idiom');
+      if (m === 'net-sl') {
+        out.add('slang');
+        out.add('net_slang');
+      }
+      if (m === 'sl' || m === 'vulg') {
+        out.add('slang');
+        out.add('street_slang');
+      }
+      if (m === 'm-sl') {
+        out.add('slang');
+        out.add('manga_slang');
+      }
+      if (m === 'col') {
+        out.add('slang');
+        out.add('colloquial');
+      }
+    }
+  }
+  return Array.from(out);
+}
+
+export async function standaloneCategorySummary(): Promise<LexiconCategorySummary> {
+  const b = await loadMobileBundle();
+  const grammarByLevel: Record<string, number> = { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 };
+  for (const g of b.grammarList) {
+    grammarByLevel[String(g.jlpt)] = (grammarByLevel[String(g.jlpt)] || 0) + 1;
+  }
+  const has = (w: BundledWord, tag: string) => getWordCats(w).includes(tag);
+  return {
+    grammarTotal: b.grammarList.length,
+    grammarByLevel,
+    onomatopoeiaTotal: b.words.filter((w) => has(w, 'onomatopoeia')).length,
+    kotowazaAllTotal: b.words.filter(
+      (w) => has(w, 'kotowaza') || has(w, 'yoji') || has(w, 'idiom')
+    ).length,
+    kotowazaSub: {
+      kotowaza: b.words.filter((w) => has(w, 'kotowaza')).length,
+      yoji: b.words.filter((w) => has(w, 'yoji')).length,
+      idiom: b.words.filter((w) => has(w, 'idiom')).length,
+    },
+    slangAllTotal: b.words.filter((w) => has(w, 'slang')).length,
+    slangSub: {
+      net_slang: b.words.filter((w) => has(w, 'net_slang')).length,
+      street_slang: b.words.filter((w) => has(w, 'street_slang')).length,
+      manga_slang: b.words.filter((w) => has(w, 'manga_slang')).length,
+      colloquial: b.words.filter((w) => has(w, 'colloquial')).length,
+    },
+  };
+}
+
+export async function standaloneCategoryWords(
+  cat: 'onomatopoeia' | 'kotowaza' | 'slang',
+  sub = 'all',
+  offset = 0,
+  query = ''
+): Promise<{ total: number; items: WordSummary[] }> {
+  const b = await loadMobileBundle();
+  const q = query.trim().toLowerCase();
+
+  let list = b.words.filter((w) => {
+    const cs = getWordCats(w);
+    if (cat === 'onomatopoeia') return cs.includes('onomatopoeia');
+    if (cat === 'kotowaza') {
+      if (sub !== 'all') return cs.includes(sub);
+      return cs.includes('kotowaza') || cs.includes('yoji') || cs.includes('idiom');
+    }
+    if (sub !== 'all') return cs.includes(sub);
+    return cs.includes('slang');
+  });
+
+  if (q) {
+    list = list.filter(
+      (w) =>
+        w.kanji.toLowerCase().includes(q) ||
+        w.kana.toLowerCase().includes(q) ||
+        w.summaryMm.toLowerCase().includes(q) ||
+        (w.defJp || '').toLowerCase().includes(q)
+    );
+  }
+
+  return {
+    total: list.length,
+    items: list.slice(offset, offset + 48).map((w) => ({
+      ...toSummary(w),
+      categories: getWordCats(w),
+    })),
+  };
+}
+
+export async function standaloneGrammar(
+  jlpt = 0,
+  offset = 0,
+  query = ''
+): Promise<{ total: number; items: GrammarPoint[] }> {
+  const b = await loadMobileBundle();
+  const q = query.trim().toLowerCase();
+  let list = b.grammarList;
+  if (jlpt >= 1 && jlpt <= 5) {
+    list = list.filter((g) => g.jlpt === jlpt);
+  }
+  if (q) {
+    list = list.filter(
+      (g) =>
+        g.pattern.toLowerCase().includes(q) ||
+        g.kana.toLowerCase().includes(q) ||
+        g.formationJp.toLowerCase().includes(q) ||
+        g.meaningMm.toLowerCase().includes(q) ||
+        g.explanationMm.toLowerCase().includes(q)
+    );
+  }
+  return {
+    total: list.length,
+    items: list.slice(offset, offset + 48),
   };
 }

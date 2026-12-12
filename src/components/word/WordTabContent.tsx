@@ -30,10 +30,10 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
   const directMmHeadline = aiData?.summaryMm || word.summaryMm || '';
 
   return (
-    <div className="p-5 sm:p-7 space-y-6">
-      {/* Headword */}
-      <div>
-        <div className="text-4xl sm:text-5xl font-bold text-slate-900 dark:text-white tracking-tight">
+    <div className="p-6 sm:p-8 space-y-8 animate-card-in">
+      {/* Headword with subtle ambient backdrop */}
+      <div className="relative">
+        <div className="text-4xl sm:text-5xl font-bold text-slate-900 dark:text-slate-50 tracking-tight">
           <FuriganaText
             word={word.kanji}
             reading={word.kana}
@@ -42,12 +42,12 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
         </div>
 
         {word.kanjiForms.length > 1 && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-400 mt-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mt-3">
             <span className="font-mm">အခြားရေးထုံး:</span>
             {word.kanjiForms.slice(1).map((kf) => (
               <span
                 key={kf}
-                className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-jp text-slate-600 dark:text-slate-300"
+                className="px-2.5 py-0.5 rounded-lg bg-slate-900/[0.04] dark:bg-white/[0.06] ring-1 ring-slate-900/[0.06] dark:ring-white/[0.08] font-jp text-slate-700 dark:text-slate-200"
               >
                 {kf}
               </span>
@@ -90,7 +90,7 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
               return (
                 <span
                   key={pIdx}
-                  className="px-2.5 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 font-mm"
+                  className="px-2.5 py-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.06] ring-1 ring-slate-900/[0.05] dark:ring-white/[0.08] text-xs font-semibold text-slate-600 dark:text-slate-300 font-mm"
                 >
                   {mapped.mm}
                 </span>
@@ -109,13 +109,11 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
             </div>
           </div>
         ) : translating ? (
-          <div className="text-sm text-slate-400 font-mm animate-pulse">
-            ဂျပန် → မြန်မာ တိုက်ရိုက်ဘာသာပြန်နေသည်...
-          </div>
+          <div className="h-6 w-56 rounded-lg skeleton-shimmer" />
         ) : null}
 
         {curatedUsage && (
-          <div className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-mm bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 rounded-2xl p-3 leading-relaxed">
+          <div className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 font-mm bg-amber-500/[0.07] dark:bg-amber-500/[0.1] ring-1 ring-amber-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)] rounded-2xl p-4 leading-relaxed">
             💡 {curatedUsage}
           </div>
         )}
@@ -132,10 +130,13 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
             {jpDefs.map((defText, idx) => {
               const mmDef = aiData?.defsMm?.[idx];
               return (
-                <li key={idx} className="space-y-1.5">
+                <li
+                  key={idx}
+                  className="rounded-2xl bg-slate-900/[0.02] dark:bg-white/[0.03] ring-1 ring-slate-900/[0.05] dark:ring-white/[0.07] p-4 space-y-2"
+                >
                   <div className="flex items-start gap-2.5 text-sm sm:text-base">
-                    <span className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-rose-200 dark:ring-rose-900/60 mt-2 shrink-0" />
-                    <span className="font-jp text-slate-800 dark:text-slate-100 leading-relaxed">
+                    <span className="w-2 h-2 rounded-full bg-rose-500 ring-4 ring-rose-500/15 mt-2 shrink-0" />
+                    <span className="font-jp text-slate-900 dark:text-slate-100 leading-relaxed">
                       {defText}
                     </span>
                   </div>
@@ -147,9 +148,7 @@ export const WordTabContent: React.FC<WordTabContentProps> = ({
                       </span>
                     </div>
                   ) : translating ? (
-                    <div className="pl-5 text-xs text-slate-400 font-mm animate-pulse">
-                      မြန်မာပြန်ဆိုနေသည်...
-                    </div>
+                    <div className="pl-5 h-4 w-3/4 rounded-md skeleton-shimmer" />
                   ) : null}
                 </li>
               );

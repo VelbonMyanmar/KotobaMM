@@ -27,10 +27,42 @@ export interface WordSummary {
   summaryMm: string;
   summaryEn: string;
   defJp?: string;
+  categories?: string[];
   deinflectChain?: {
     fromSurface: string;
     reasons: string[];
     reasonsMm: string[];
+  };
+}
+
+export interface GrammarPoint {
+  id: number;
+  pattern: string;
+  kana: string;
+  jlpt: number;
+  formationJp: string;
+  meaningMm: string;
+  explanationMm: string;
+  nuanceJp: string;
+  examples: Array<{ jp: string; mm: string }>;
+}
+
+export interface LexiconCategorySummary {
+  grammarTotal: number;
+  grammarByLevel: Record<string, number>;
+  onomatopoeiaTotal: number;
+  kotowazaAllTotal: number;
+  kotowazaSub: {
+    kotowaza: number;
+    yoji: number;
+    idiom: number;
+  };
+  slangAllTotal: number;
+  slangSub: {
+    net_slang: number;
+    street_slang: number;
+    manga_slang: number;
+    colloquial: number;
   };
 }
 

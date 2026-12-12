@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { getLanUrls, registerMobileAndTtsRoutes } from './mobileRoutes.ts';
 import { registerAdminRoutes } from './adminRoutes.ts';
+import { registerCategoryRoutes } from './categoryRoutes.ts';
 import {
   getWordSentencePatterns,
   isJapanese,
@@ -46,6 +47,7 @@ interface RawWordRow {
   summary_mm: string | null;
   summary_en: string | null;
   def_jp?: string | null;
+  categories?: string | null;
   data_json?: string;
 }
 
@@ -62,6 +64,7 @@ function mapWordSummary(row: RawWordRow) {
     summaryMm: row.summary_mm || '',
     summaryEn: '',
     defJp: row.def_jp || '',
+    categories: row.categories ? row.categories.split(',').filter(Boolean) : [],
   };
 }
 
@@ -716,6 +719,7 @@ Include 3 collocations and 3 practical example sentences.`;
 
 const PORT = Number(process.env.PORT) || 3001;
 registerAdminRoutes(app, db, ROOT_DIR);
+registerCategoryRoutes(app, db, ROOT_DIR);
 const { startTunnel } = registerMobileAndTtsRoutes(app, ROOT_DIR, PORT);
 
 // Serve built PWA static frontend in production

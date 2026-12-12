@@ -5,6 +5,7 @@ import {
   autoTranslateWordAll,
   CURRENT_TRANS_VER,
   loadMoreNativeExamples,
+  translateSentencesViaServerAi,
 } from '../lib/aiTranslate';
 import { generateConjugations } from '../lib/conjugate';
 import { speakJapanese } from '../lib/furigana';
@@ -91,6 +92,42 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
         .finally(() => {
           if (!cancelled) setTranslating(false);
         });
+    } else if (isLockedPreTranslated && cached) {
+      // Check if any offline 国語辞典 (wiktExamples) are not yet translated in cached.examples!
+      const translatedSet = new Set(
+        (cached.examples || []).filter((e) => e.jp && e.mm).map((e) => e.jp)
+      );
+      for (const p of word.parallelSentences || []) {
+        if (p.jp && p.mm) translatedSet.add(p.jp);
+      }
+      const missingWikt = (word.wiktExamples || []).filter((jp) => jp && !translatedSet.has(jp));
+
+      if (missingWikt.length > 0) {
+        setTranslating(true);
+        void translateSentencesViaServerAi(
+          word.id,
+          missingWikt.map((jp) => ({ jp, tag: '国語辞典' }))
+        )
+          .then((filled) => {
+            if (cancelled) return;
+            const withMm = filled.filter((f) => f.mm);
+            if (withMm.length > 0) {
+              setAiData((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      examples: [...(prev.examples || []), ...withMm],
+                    }
+                  : prev
+              );
+            }
+          })
+          .finally(() => {
+            if (!cancelled) setTranslating(false);
+          });
+      } else {
+        setTranslating(false);
+      }
     } else {
       setTranslating(false);
     }
@@ -196,8 +233,8 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
   ];
 
   return (
-    <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs overflow-hidden mb-6">
-      <div className="px-4 sm:px-6 py-3 bg-slate-50/90 dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+    <div className="surface-card rounded-3xl overflow-hidden mb-6 animate-card-in">
+      <div className="px-5 sm:px-6 py-3.5 bg-white/50 dark:bg-slate-900/50 border-b border-slate-900/[0.06] dark:border-white/[0.08] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           {onBackMobile && (
             <button
@@ -213,10 +250,34 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
             {word.kanji}
           </span>
           {word.jlpt && (
-            <span className="shrink-0 px-2 py-0.5 rounded-md bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 text-[11px] font-bold">
+            <span className="shrink-0 px-2.5 py-0.5 rounded-lg bg-rose-500/12 ring-1 ring-rose-500/25 text-rose-700 dark:text-rose-300 text-[11px] font-extrabold tabular-nums">
               N{word.jlpt}
             </span>
           )}
+          {(word.categories || [])
+            .filter((c) => c !== 'slang')
+            .slice(0, 2)
+            .map((cat) => {
+              const map: Record<string, string> = {
+                onomatopoeia: '擬音・擬態語',
+                kotowaza: 'ことわざ',
+                yoji: '四字熟語',
+                idiom: '慣用句',
+                net_slang: 'ネットスラング',
+                street_slang: '俗語',
+                manga_slang: '漫画スラング',
+                colloquial: '口語',
+              };
+              if (!map[cat]) return null;
+              return (
+                <span
+                  key={cat}
+                  className="shrink-0 px-2 py-0.5 rounded-lg bg-violet-500/10 ring-1 ring-violet-500/25 text-violet-700 dark:text-violet-300 text-[11px] font-bold font-jp"
+                >
+                  {map[cat]}
+                </span>
+              );
+            })}
         </div>
 
         <div className="flex items-center gap-1 shrink-0 relative">
@@ -272,7 +333,7 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
           </button>
 
           {folderMenuOpen && (
-            <div className="absolute right-0 top-11 w-52 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl p-1.5 z-30">
+            <div className="absolute right-0 top-12 w-56 rounded-2xl modal-glass p-1.5 z-30 animate-pop-in">
               {folders.map((folder) => (
                 <button
                   key={folder}
@@ -297,16 +358,16 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-flow-col auto-cols-fr border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/60">
+      <div className="grid grid-flow-col auto-cols-fr border-b border-slate-900/[0.06] dark:border-white/[0.08] bg-slate-900/[0.02] dark:bg-white/[0.02] tabular-nums">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setActiveTab(t.id)}
-            className={`py-3 px-2 text-center border-b-[3px] transition cursor-pointer ${
+            className={`py-3.5 px-2 text-center border-b-2 cursor-pointer ${
               activeTab === t.id
-                ? 'border-sky-500 text-slate-900 dark:text-white font-extrabold bg-white dark:bg-slate-900'
-                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 font-semibold'
+                ? 'border-rose-500 text-slate-900 dark:text-slate-50 font-extrabold bg-white/80 dark:bg-slate-900/70 shadow-[inset_0_1px_0_rgba(255,255,255,0.6)]'
+                : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-semibold'
             }`}
           >
             <div className="text-xs font-jp tracking-wider">{t.labelJp}</div>

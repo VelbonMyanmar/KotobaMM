@@ -27,13 +27,15 @@ def export_bundle():
     rows = conn.execute(
         """
         SELECT w.id, w.kanji_primary, w.kana_primary, w.romaji, w.is_common, w.jlpt, w.pitch,
-               w.pos_primary, w.summary_mm, w.def_jp, w.data_json, a.enriched_json
+               w.pos_primary, w.summary_mm, w.def_jp, w.data_json, a.enriched_json,
+               COALESCE(w.categories, '')
         FROM words w
         LEFT JOIN ai_cache a ON a.word_id = w.id
-        WHERE w.jlpt IS NOT NULL OR w.is_common = 1 OR a.word_id IS NOT NULL
-        ORDER BY CASE WHEN a.word_id IS NOT NULL THEN 0 ELSE 1 END,
-                 w.is_common DESC, COALESCE(w.jlpt, 0) DESC, w.id ASC
-        LIMIT 26500
+        WHERE w.jlpt IS NOT NULL OR w.is_common = 1 OR a.word_id IS NOT NULL OR COALESCE(w.categories, '') != ''
+        ORDER BY CASE WHEN w.jlpt IS NOT NULL THEN 0 WHEN COALESCE(w.categories, '') != '' THEN 1 WHEN w.is_common = 1 THEN 2 ELSE 3 END,
+                 CASE WHEN a.word_id IS NOT NULL THEN 0 ELSE 1 END,
+                 COALESCE(w.jlpt, 0) DESC, w.id ASC
+        LIMIT 38000
         """
     ).fetchall()
 
@@ -70,9 +72,14 @@ def export_bundle():
             "defsJp": (parsed.get("defsJp") or [])[:8],
             "wiktExamples": (parsed.get("wiktExamples") or [])[:6],
             "senses": compact_senses,
+            "categories": [c for c in (r[12] or "").split(",") if c],
         }
         if ai_enriched:
-            entry["aiEnriched"] = ai_enriched
+            # Keep mobile JSON fast & well under GitHub 100MB APK cap even at 35k+ words
+            ai_compact = dict(ai_enriched)
+            if isinstance(ai_compact.get("examples"), list):
+                ai_compact["examples"] = ai_compact["examples"][:6]
+            entry["aiEnriched"] = ai_compact
         words_out.append(entry)
 
     words_path = os.path.join(OUT_DIR, "mobile-words.json")
@@ -128,13 +135,41 @@ def export_bundle():
     with open(os.path.join(OUT_DIR, "mobile-radicals.json"), "w", encoding="utf-8") as f:
         json.dump(rads_out, f, ensure_ascii=False, separators=(",", ":"))
 
-    sent_rows = conn.execute("SELECT jp, mm, source FROM sentences").fetchall()
+    sent_rows = conn.execute("SELECT jp, mm, source FROM sentences LIMIT 25000").fetchall()
     sents_out = [
         {"jp": s[0], "mm": s[1], "source": s[2]}
         for s in sent_rows
     ]
     with open(os.path.join(OUT_DIR, "mobile-sentences.json"), "w", encoding="utf-8") as f:
         json.dump(sents_out, f, ensure_ascii=False, separators=(",", ":"))
+
+    try:
+        g_rows = conn.execute(
+            """
+            SELECT id, pattern, kana, jlpt, formation_jp, meaning_mm, explanation_mm, nuance_jp, examples_json
+            FROM grammar_points
+            ORDER BY jlpt DESC, id ASC
+            """
+        ).fetchall()
+        grammar_out = [
+            {
+                "id": g[0],
+                "pattern": g[1],
+                "kana": g[2] or "",
+                "jlpt": g[3],
+                "formationJp": g[4] or "",
+                "meaningMm": g[5] or "",
+                "explanationMm": g[6] or "",
+                "nuanceJp": g[7] or "",
+                "examples": json.loads(g[8] or "[]"),
+            }
+            for g in g_rows
+        ]
+        with open(os.path.join(OUT_DIR, "mobile-grammar.json"), "w", encoding="utf-8") as f:
+            json.dump(grammar_out, f, ensure_ascii=False, separators=(",", ":"))
+        print(f"  Saved {len(grammar_out):,} JLPT grammar points")
+    except Exception as e:
+        print(f"  Skipped grammar export: {e}")
 
     conn.close()
     print(f"Done in {time.time()-t0:.1f}s!")

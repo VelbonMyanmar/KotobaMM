@@ -36,7 +36,7 @@ export const KanjiTabContent: React.FC<KanjiTabContentProps> = ({
   }
 
   return (
-    <div className="p-5 sm:p-6 space-y-4">
+    <div className="p-6 space-y-4 animate-card-in tabular-nums">
       {kanjiDetails.map((kd, kIdx) => {
         const directMm =
           directMmMap[kd.literal] ||
@@ -46,7 +46,7 @@ export const KanjiTabContent: React.FC<KanjiTabContentProps> = ({
         return (
           <div
             key={kd.literal}
-            className="w-full overflow-hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/40 p-4 sm:p-5 flex flex-col sm:flex-row items-center sm:items-start gap-5"
+            className="w-full overflow-hidden rounded-2xl bg-slate-900/[0.025] dark:bg-white/[0.03] ring-1 ring-slate-900/[0.06] dark:ring-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.5)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06)] p-5 flex flex-col sm:flex-row items-center sm:items-start gap-6"
           >
             <div className="shrink-0">
               <KanjiStrokeViewer
@@ -117,7 +117,7 @@ export const KanjiTabContent: React.FC<KanjiTabContentProps> = ({
                 <button
                   type="button"
                   onClick={() => onInspectKanji(kd.literal)}
-                  className="inline-flex items-center gap-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-sky-400 px-3.5 py-1.5 text-xs font-semibold text-sky-600 dark:text-sky-400 transition cursor-pointer font-mm"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-white/90 dark:bg-slate-800/90 ring-1 ring-slate-900/[0.08] dark:ring-white/[0.1] hover:ring-sky-400 hover:-translate-y-[1px] px-4 py-2 text-xs font-bold text-sky-600 dark:text-sky-400 cursor-pointer font-mm"
                 >
                   ခန်းဂျိအသေးစိတ်နှင့် တွဲလုံးများကြည့်ရန် →
                 </button>

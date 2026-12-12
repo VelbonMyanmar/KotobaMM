@@ -3,6 +3,17 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
+  :root {
+    --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
   body {
     font-family: 'Inter', 'Noto Sans Myanmar', 'Pyidaungsu', 'Noto Sans JP', system-ui, -apple-system, sans-serif;
     line-height: 1.65;
@@ -16,13 +27,241 @@
     font-family: 'Noto Sans Myanmar', 'Pyidaungsu', 'Myanmar Text', sans-serif;
     line-height: 1.8;
   }
+
+  /* Global tactile press & smooth physics on interactive buttons */
+  button:not(:disabled),
+  a[role="button"] {
+    transition:
+      transform 180ms var(--ease-spring),
+      background-color 180ms var(--ease-spring),
+      border-color 180ms var(--ease-spring),
+      box-shadow 220ms var(--ease-spring),
+      color 160ms ease,
+      opacity 160ms ease;
+  }
+
+  button:not(:disabled):active,
+  a[role="button"]:active {
+    transform: scale(0.98);
+  }
 }
 
+/* Safe area insets for Android & iOS */
 .safe-app-shell {
   padding-top: env(safe-area-inset-top, 0px);
   padding-bottom: env(safe-area-inset-bottom, 0px);
   padding-left: env(safe-area-inset-left, 0px);
   padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Subtle Ambient Radial Mesh Canvas */
+.ambient-canvas {
+  background-color: #f8fafc;
+  background-image:
+    radial-gradient(at 14% 0%, rgba(244, 63, 94, 0.065) 0px, transparent 52%),
+    radial-gradient(at 86% 6%, rgba(56, 189, 248, 0.06) 0px, transparent 48%),
+    radial-gradient(at 50% 100%, rgba(99, 102, 241, 0.045) 0px, transparent 55%);
+}
+
+.dark .ambient-canvas {
+  background-color: #030712;
+  background-image:
+    radial-gradient(at 15% 0%, rgba(244, 63, 94, 0.11) 0px, transparent 50%),
+    radial-gradient(at 85% 8%, rgba(14, 165, 233, 0.085) 0px, transparent 48%),
+    radial-gradient(at 50% 96%, rgba(99, 102, 241, 0.07) 0px, transparent 55%);
+}
+
+/* Layered Glass & Specular Top-Highlight Surfaces (Linear / Stripe / Apple grade) */
+.surface-card {
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(15, 23, 42, 0.065);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 10px 28px -12px rgba(15, 23, 42, 0.08);
+  transition:
+    transform 220ms var(--ease-spring),
+    box-shadow 240ms var(--ease-spring),
+    border-color 200ms var(--ease-spring),
+    background-color 200ms ease;
+}
+
+.dark .surface-card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 2px 6px rgba(0, 0, 0, 0.25),
+    0 16px 36px -14px rgba(0, 0, 0, 0.55);
+}
+
+.surface-interactive:hover {
+  transform: translateY(-1px);
+  border-color: rgba(244, 63, 94, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 4px 12px -2px rgba(15, 23, 42, 0.06),
+    0 16px 34px -12px rgba(244, 63, 94, 0.12);
+}
+
+.dark .surface-interactive:hover {
+  border-color: rgba(244, 63, 94, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 16px 40px -12px rgba(0, 0, 0, 0.68),
+    0 0 24px -8px rgba(244, 63, 94, 0.18);
+}
+
+.surface-interactive:active {
+  transform: scale(0.985);
+}
+
+/* Floating Glass Modals & Drawers */
+.modal-backdrop {
+  background: rgba(2, 6, 23, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  animation: backdropIn 200ms var(--ease-spring) both;
+}
+
+.modal-glass {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 24px 72px -16px rgba(15, 23, 42, 0.26),
+    0 4px 16px -4px rgba(15, 23, 42, 0.08);
+  animation: modalSpringIn 280ms var(--ease-spring) both;
+}
+
+.dark .modal-glass {
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 28px 84px -16px rgba(0, 0, 0, 0.72),
+    0 0 40px -12px rgba(244, 63, 94, 0.12);
+}
+
+/* Tactile Elevated Primary Buttons */
+.btn-elevated {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 2px 6px -1px rgba(15, 23, 42, 0.12),
+    0 6px 16px -4px rgba(244, 63, 94, 0.25);
+}
+
+.btn-elevated:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 4px 10px -2px rgba(15, 23, 42, 0.16),
+    0 10px 22px -4px rgba(244, 63, 94, 0.32);
+}
+
+/* Physics Keyframes: cubic-bezier(0.16, 1, 0.3, 1) */
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalSpringIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes drawerSlideIn {
+  from {
+    opacity: 0.6;
+    transform: translateX(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes popSpringIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes cardReveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes shimmerSweep {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.animate-drawer-in {
+  animation: drawerSlideIn 320ms var(--ease-spring) both;
+}
+
+.animate-pop-in {
+  animation: popSpringIn 200ms var(--ease-spring) both;
+}
+
+.animate-card-in {
+  animation: cardReveal 260ms var(--ease-spring) both;
+}
+
+/* Architectural Skeleton Shimmer */
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(226, 232, 240, 0.55) 25%,
+    rgba(241, 245, 249, 0.95) 50%,
+    rgba(226, 232, 240, 0.55) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmerSweep 1.6s ease-in-out infinite;
+}
+
+.dark .skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    rgba(30, 41, 59, 0.55) 25%,
+    rgba(51, 65, 85, 0.85) 50%,
+    rgba(30, 41, 59, 0.55) 75%
+  );
+  background-size: 200% 100%;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 ruby {
@@ -46,6 +285,9 @@ rt {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.45);
+  background: rgba(148, 163, 184, 0.38);
   border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
 }

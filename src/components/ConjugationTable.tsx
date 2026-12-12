@@ -27,8 +27,8 @@ export const ConjugationTable: React.FC<ConjugationTableProps> = ({
   }
 
   return (
-    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden shadow-xs">
-      <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+    <div className="rounded-2xl bg-slate-900/[0.02] dark:bg-white/[0.02] ring-1 ring-slate-900/[0.06] dark:ring-white/[0.08] overflow-hidden animate-card-in">
+      <div className="px-5 py-3.5 bg-slate-900/[0.03] dark:bg-white/[0.04] border-b border-slate-900/[0.06] dark:border-white/[0.08] flex items-center justify-between">
         <span className="text-xs font-semibold text-rose-600 dark:text-rose-400 font-mm">
           {result.categoryLabel}
         </span>
@@ -37,11 +37,11 @@ export const ConjugationTable: React.FC<ConjugationTableProps> = ({
         </span>
       </div>
 
-      <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+      <div className="divide-y divide-slate-900/[0.05] dark:divide-white/[0.06]">
         {result.forms.map((form) => (
           <div
             key={form.id}
-            className="grid grid-cols-1 md:grid-cols-12 gap-2 p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition"
+            className="grid grid-cols-1 md:grid-cols-12 gap-3 p-4 hover:bg-slate-900/[0.02] dark:hover:bg-white/[0.03] transition"
           >
             <div className="md:col-span-4 flex flex-col justify-center">
               <div className="flex items-center gap-2">

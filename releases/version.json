@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "1.8.0",
+  "versionCode": 13,
+  "versionName": "1.8.1",
   "apkUrl": "https://raw.githubusercontent.com/VelbonMyanmar/KotobaMM/main/releases/KotobaMM-Android-v1.0.0.apk",
-  "releaseNotesMm": "ခန်းဂျိ ၈,၃၂၅ လုံး (Mobile ခန်းဂျိ ၁၀၀% အပြည့်)၊ JLPT N5+N4+N3 ဝေါဟာရ ၁,၂၁၃ လုံးနှင့် သဘာဝကျသော ဂျပန်–မြန်မာ ဝါကျ ၈,၇၅၁ ကြောင်း Offline ထည့်သွင်းပြီးသော v1.8.0။"
+  "releaseNotesMm": "အက်ဒမင် စိစစ်ပြင်ဆင်ထားသော သဘာဝကျသည့် AI မြန်မာဘာသာပြန်အသစ်များ ပါဝင်သော ဗားရှင်းသစ်။"
 }

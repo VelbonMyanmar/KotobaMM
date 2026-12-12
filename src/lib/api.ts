@@ -1,5 +1,7 @@
 import type {
+  GrammarPoint,
   KanjiDetail,
+  LexiconCategorySummary,
   RadicalInfo,
   SearchResponse,
   WordDetail,
@@ -13,6 +15,9 @@ import {
   cacheWordDetailOffline,
 } from './offlineDb';
 import {
+  standaloneCategorySummary,
+  standaloneCategoryWords,
+  standaloneGrammar,
   standaloneJlpt,
   standaloneKanjiDetail,
   standaloneRadicals,
@@ -208,6 +213,45 @@ export async function fetchJlptItems(
     );
   } catch {
     return await standaloneJlpt(level, type, offset, query);
+  }
+}
+
+export async function fetchCategorySummary(): Promise<LexiconCategorySummary | null> {
+  try {
+    return await fetchApiJson<LexiconCategorySummary>('/api/categories/summary');
+  } catch {
+    return await standaloneCategorySummary();
+  }
+}
+
+export async function fetchCategoryWords(
+  cat: 'onomatopoeia' | 'kotowaza' | 'slang',
+  sub = 'all',
+  offset = 0,
+  query = ''
+): Promise<{ total: number; items: WordSummary[] }> {
+  try {
+    return await fetchApiJson(
+      `/api/categories/words?cat=${encodeURIComponent(cat)}&sub=${encodeURIComponent(
+        sub
+      )}&offset=${offset}&limit=48&q=${encodeURIComponent(query)}`
+    );
+  } catch {
+    return await standaloneCategoryWords(cat, sub, offset, query);
+  }
+}
+
+export async function fetchGrammarPoints(
+  jlpt = 0,
+  offset = 0,
+  query = ''
+): Promise<{ total: number; items: GrammarPoint[] }> {
+  try {
+    return await fetchApiJson(
+      `/api/grammar?jlpt=${jlpt}&offset=${offset}&limit=48&q=${encodeURIComponent(query)}`
+    );
+  } catch {
+    return await standaloneGrammar(jlpt, offset, query);
   }
 }
 

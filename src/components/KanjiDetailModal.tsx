@@ -47,8 +47,8 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
   if (!literal) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-3 sm:p-6">
-      <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 sm:p-6 space-y-6">
+    <div className="fixed inset-0 z-50 flex items-center justify-center modal-backdrop p-4 sm:p-6 tabular-nums">
+      <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl modal-glass p-6 space-y-6">
         <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
           <div className="flex items-center gap-2.5">
             <span className="text-2xl font-jp font-bold text-rose-600 dark:text-rose-400">
@@ -68,8 +68,13 @@ export const KanjiDetailModal: React.FC<KanjiDetailModalProps> = ({
         </div>
 
         {loading || !detail ? (
-          <div className="py-16 text-center text-sm text-slate-500 font-mm">
-            ခန်းဂျိအချက်အလက် ရယူနေပါသည်...
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 py-4">
+            <div className="md:col-span-5 h-56 rounded-2xl skeleton-shimmer" />
+            <div className="md:col-span-7 space-y-4">
+              <div className="h-8 w-2/3 rounded-xl skeleton-shimmer" />
+              <div className="h-16 w-full rounded-2xl skeleton-shimmer" />
+              <div className="h-24 w-full rounded-2xl skeleton-shimmer" />
+            </div>
           </div>
         ) : (
           <>

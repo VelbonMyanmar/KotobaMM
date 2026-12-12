@@ -373,10 +373,10 @@ def load_jlpt_maps():
             expr = (row.get("expression") or "").strip()
             read = (row.get("reading") or "").strip()
             tags = row.get("tags") or ""
-            m = re.search(r"JLPT_([1-5])", tags)
-            if not m:
+            levels = [int(x) for x in re.findall(r"JLPT_N?([1-5])", tags)]
+            if not levels:
                 continue
-            lvl = int(m.group(1))
+            lvl = max(levels)
             for key in [(expr, read), (expr, "")]:
                 if key not in word_jlpt or lvl > word_jlpt[key]:
                     word_jlpt[key] = lvl

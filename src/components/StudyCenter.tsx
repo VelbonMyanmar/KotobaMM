@@ -101,7 +101,7 @@ export const StudyCenter: React.FC<StudyCenterProps> = ({
     const current = flashcards[Math.min(cardIndex, flashcards.length - 1)];
 
     return (
-      <div className="max-w-xl mx-auto space-y-5 pb-12">
+      <div className="max-w-xl mx-auto space-y-6 pb-12 tabular-nums animate-card-in">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-slate-900 dark:text-white font-mm">
@@ -124,7 +124,7 @@ export const StudyCenter: React.FC<StudyCenterProps> = ({
         </div>
 
         {isFinished ? (
-          <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 text-center space-y-4 shadow-sm">
+          <div className="surface-card rounded-3xl p-8 text-center space-y-4">
             <CheckCircle2 className="w-12 h-12 text-emerald-500 mx-auto" />
             <h3 className="text-xl font-bold text-slate-900 dark:text-white font-mm">
               Flashcard လေ့ကျင့်ခန်း ပြီးဆုံးပါပြီ!
@@ -150,7 +150,7 @@ export const StudyCenter: React.FC<StudyCenterProps> = ({
           <div className="space-y-4">
             <div
               onClick={() => setFlipped((f) => !f)}
-              className="min-h-[290px] rounded-3xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-8 flex flex-col items-center justify-center text-center shadow-md hover:border-rose-400 transition cursor-pointer select-none space-y-4"
+              className="min-h-[304px] surface-card surface-interactive rounded-3xl p-8 flex flex-col items-center justify-center text-center cursor-pointer select-none space-y-4"
             >
               {!flipped ? (
                 <>
@@ -238,9 +238,9 @@ export const StudyCenter: React.FC<StudyCenterProps> = ({
   }
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-12 tabular-nums animate-card-in">
       {/* 1. Offline PWA Dictionary Pack Card */}
-      <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xs">
+      <div className="surface-card rounded-3xl p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 font-mm">
             <CloudDownload className="w-5 h-5 text-rose-600" />
@@ -271,7 +271,7 @@ export const StudyCenter: React.FC<StudyCenterProps> = ({
       </div>
 
       {/* 2. Bookmarks & Custom Word Lists */}
-      <div className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 space-y-4 shadow-xs">
+      <div className="surface-card rounded-3xl p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 font-mm">
@@ -362,15 +362,20 @@ export const StudyCenter: React.FC<StudyCenterProps> = ({
         </div>
 
         {filteredBookmarks.length === 0 ? (
-          <div className="py-12 text-center text-sm text-slate-400 font-mm">
-            မှတ်သားထားသော စာလုံး မရှိသေးပါ။ စကားလုံးအသေးစိတ်စာမျက်နှာရှိ 「မှတ်သားမည်」ခလုတ်ဖြင့် သိမ်းဆည်းနိုင်ပါသည်။
+          <div className="py-12 text-center space-y-2">
+            <div className="w-11 h-11 rounded-2xl bg-amber-500/10 ring-1 ring-amber-500/20 text-amber-500 flex items-center justify-center mx-auto">
+              <Bookmark className="w-5 h-5" />
+            </div>
+            <div className="text-sm text-slate-500 dark:text-slate-400 font-mm">
+              မှတ်သားထားသော စာလုံး မရှိသေးပါ။ စကားလုံးအသေးစိတ်စာမျက်နှာရှိ အသည်းပုံခလုတ်ဖြင့် သိမ်းဆည်းနိုင်ပါသည်။
+            </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {filteredBookmarks.map((b) => (
               <div
                 key={b.word.id}
-                className="flex items-center justify-between rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 hover:border-rose-400 transition"
+                className="flex items-center justify-between rounded-2xl bg-slate-900/[0.02] dark:bg-white/[0.03] ring-1 ring-slate-900/[0.06] dark:ring-white/[0.08] p-4 hover:ring-rose-400/60 transition"
               >
                 <button
                   type="button"
