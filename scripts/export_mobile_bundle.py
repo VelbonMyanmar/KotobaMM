@@ -5,6 +5,7 @@ Exports a compact, Pure Japanese-to-Japanese (国語辞典) + Direct JP-MM stand
 Zero English glosses or English-bridged guesses included!
 """
 
+import gzip
 import json
 import os
 import sqlite3
@@ -17,6 +18,18 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_PATH = os.path.join(BASE_DIR, "data", "kotobamm.db")
 OUT_DIR = os.path.join(BASE_DIR, "public", "data")
 os.makedirs(OUT_DIR, exist_ok=True)
+
+
+def write_gzip_json(filename: str, payload) -> float:
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    gz_path = os.path.join(OUT_DIR, f"{filename}.gz")
+    with gzip.open(gz_path, "wb", compresslevel=6) as f:
+        f.write(raw)
+    # Remove any legacy uncompressed duplicate so APK & GitHub Pages stay compact (~18 MB total)
+    legacy_path = os.path.join(OUT_DIR, filename)
+    if os.path.exists(legacy_path):
+        os.remove(legacy_path)
+    return os.path.getsize(gz_path) / 1024 / 1024
 
 
 def export_bundle():
@@ -82,10 +95,8 @@ def export_bundle():
             entry["aiEnriched"] = ai_compact
         words_out.append(entry)
 
-    words_path = os.path.join(OUT_DIR, "mobile-words.json")
-    with open(words_path, "w", encoding="utf-8") as f:
-        json.dump(words_out, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"  Saved {len(words_out):,} words ({os.path.getsize(words_path)/1024/1024:.2f} MB)")
+    words_mb = write_gzip_json("mobile-words.json", words_out)
+    print(f"  Saved {len(words_out):,} words ({words_mb:.2f} MB gzipped)")
 
     print("Exporting standalone Kanji & Stroke Vectors...")
     k_rows = conn.execute(
@@ -120,10 +131,8 @@ def export_bundle():
             "strokes": json.loads(kr[10]) if kr[10] else [],
         })
 
-    kanji_path = os.path.join(OUT_DIR, "mobile-kanji.json")
-    with open(kanji_path, "w", encoding="utf-8") as f:
-        json.dump(kanji_out, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"  Saved {len(kanji_out):,} kanji/kana with strokes ({os.path.getsize(kanji_path)/1024/1024:.2f} MB)")
+    kanji_mb = write_gzip_json("mobile-kanji.json", kanji_out)
+    print(f"  Saved {len(kanji_out):,} kanji/kana with strokes ({kanji_mb:.2f} MB gzipped)")
 
     rad_rows = conn.execute(
         "SELECT radical, stroke_count, kanji_list FROM radicals ORDER BY stroke_count ASC"
@@ -132,16 +141,14 @@ def export_bundle():
         {"radical": r[0], "strokeCount": r[1], "kanji": json.loads(r[2])}
         for r in rad_rows
     ]
-    with open(os.path.join(OUT_DIR, "mobile-radicals.json"), "w", encoding="utf-8") as f:
-        json.dump(rads_out, f, ensure_ascii=False, separators=(",", ":"))
+    write_gzip_json("mobile-radicals.json", rads_out)
 
     sent_rows = conn.execute("SELECT jp, mm, source FROM sentences LIMIT 25000").fetchall()
     sents_out = [
         {"jp": s[0], "mm": s[1], "source": s[2]}
         for s in sent_rows
     ]
-    with open(os.path.join(OUT_DIR, "mobile-sentences.json"), "w", encoding="utf-8") as f:
-        json.dump(sents_out, f, ensure_ascii=False, separators=(",", ":"))
+    write_gzip_json("mobile-sentences.json", sents_out)
 
     try:
         g_rows = conn.execute(
@@ -165,9 +172,8 @@ def export_bundle():
             }
             for g in g_rows
         ]
-        with open(os.path.join(OUT_DIR, "mobile-grammar.json"), "w", encoding="utf-8") as f:
-            json.dump(grammar_out, f, ensure_ascii=False, separators=(",", ":"))
-        print(f"  Saved {len(grammar_out):,} JLPT grammar points")
+        gram_mb = write_gzip_json("mobile-grammar.json", grammar_out)
+        print(f"  Saved {len(grammar_out):,} JLPT grammar points ({gram_mb:.2f} MB gzipped)")
     except Exception as e:
         print(f"  Skipped grammar export: {e}")
 

@@ -46,7 +46,14 @@ export interface DownloadInfo {
   iosSourceZipSizeMb: number | null;
 }
 
-let serverAvailable: boolean | null = null;
+let serverAvailable: boolean | null =
+  typeof window !== 'undefined' &&
+  (window.location.hostname.endsWith('.github.io') ||
+    Boolean(
+      (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
+    ))
+    ? false
+    : null;
 
 async function fetchApiJson<T>(url: string, init?: RequestInit): Promise<T> {
   if (serverAvailable === false) throw new Error('Standalone mode');

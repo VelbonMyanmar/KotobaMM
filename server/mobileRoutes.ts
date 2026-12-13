@@ -110,14 +110,8 @@ export function registerMobileAndTtsRoutes(app: Express, rootDir: string, port: 
     res.sendFile(apkFile, { dotfiles: 'allow' });
   });
 
-  app.get('/downloads/KotobaMM-iOS.mobileconfig', (req, res) => {
-    const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
-    const lan = getLanUrls(port)[0];
-    const hostOrigin =
-      activePublicUrl ||
-      (req.headers.host && !req.headers.host.startsWith('localhost')
-        ? `${proto}://${req.headers.host}`
-        : lan || `http://localhost:${port}`);
+  app.get('/downloads/KotobaMM-iOS.mobileconfig', (_req, res) => {
+    const hostOrigin = 'https://velbonmyanmar.github.io/KotobaMM';
 
     const iconPath = path.join(rootDir, 'public', 'apple-touch-icon.png');
     const iconBase64 = fs.existsSync(iconPath)

@@ -3,6 +3,7 @@ import { Layers, Search, X } from 'lucide-react';
 import { AdminCenterModal } from './components/AdminCenterModal';
 import { AppDownloadModal } from './components/AppDownloadModal';
 import { AppHeader } from './components/AppHeader';
+import { IosInstallBanner } from './components/IosInstallBanner';
 import { JlptExplorer } from './components/JlptExplorer';
 import { KanjiDetailModal } from './components/KanjiDetailModal';
 import { RadicalPicker } from './components/RadicalPicker';
@@ -474,6 +475,7 @@ export const App: React.FC = () => {
         updateInfo={updateInfo}
         onDismiss={() => setUpdateInfo(null)}
       />
+      <IosInstallBanner />
     </div>
   );
 };

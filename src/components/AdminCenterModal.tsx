@@ -33,6 +33,7 @@ import {
   syncLatestCorpus,
   updateSavedAdminKey,
 } from '../lib/adminApi';
+import { JlptLevelAuditCard } from './JlptLevelAuditCard';
 
 interface AdminCenterModalProps {
   open: boolean;
@@ -817,6 +818,9 @@ export const AdminCenterModal: React.FC<AdminCenterModalProps> = ({ open, onClos
             </div>
           )}
         </div>
+
+        {/* 3B. In-App 1-Click JLPT Level Audit & Repair Center (Kanji + Vocab + Grammar) */}
+        <JlptLevelAuditCard onApplied={() => void refreshStatus()} />
 
         {/* 4. 1-Click Build & Push Auto-Update */}
         <div className="rounded-2xl border-2 border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/30 dark:bg-emerald-950/15 p-4 space-y-3">

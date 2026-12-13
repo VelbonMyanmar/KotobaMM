@@ -20,6 +20,7 @@ import {
 } from './kana';
 import { deinflectJapanese } from './deinflect';
 import { CURRENT_TRANS_VER } from './aiTranslate';
+import { APP_VERSION_CODE } from './appUpdater';
 import { getOfflineWordDetail } from './offlineDb';
 
 interface BundledWord extends WordSummary {
@@ -49,23 +50,55 @@ interface MobileBundle {
 
 let bundlePromise: Promise<MobileBundle> | null = null;
 
+const OFFLINE_DATA_REV = 'k2';
+
+async function fetchBundleJson<T>(filename: string, optionalFallback?: T): Promise<T> {
+  const rawBase = import.meta.env.BASE_URL || './';
+  const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  const vQuery = `?v=${APP_VERSION_CODE}-${OFFLINE_DATA_REV}`;
+
+  const tryFetch = async (url: string): Promise<T | null> => {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      const buf = await res.arrayBuffer();
+      const u8 = new Uint8Array(buf);
+      if (u8.length >= 2 && u8[0] === 0x1f && u8[1] === 0x8b) {
+        if (typeof DecompressionStream !== 'undefined') {
+          const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+          return (await new Response(stream).json()) as T;
+        }
+        return null;
+      }
+      const text = new TextDecoder('utf-8').decode(u8);
+      if (!text.trim() || text.trim().startsWith('<')) return null;
+      return JSON.parse(text) as T;
+    } catch {
+      return null;
+    }
+  };
+
+  // Prefer compact .json.gz (~18 MB total for entire 38k-word offline dictionary) with plain .json fallback
+  const fromGz = await tryFetch(`${base}data/${filename}.gz${vQuery}`);
+  if (fromGz !== null) return fromGz;
+
+  const fromPlain = await tryFetch(`${base}data/${filename}${vQuery}`);
+  if (fromPlain !== null) return fromPlain;
+
+  if (optionalFallback !== undefined) return optionalFallback;
+  throw new Error(`Failed to load offline bundle: ${filename}`);
+}
+
 export function loadMobileBundle(): Promise<MobileBundle> {
   if (!bundlePromise) {
     bundlePromise = (async () => {
-      const [wordsRes, kanjiRes, radRes, sentRes, gramRes] = await Promise.all([
-        fetch('./data/mobile-words.json'),
-        fetch('./data/mobile-kanji.json'),
-        fetch('./data/mobile-radicals.json'),
-        fetch('./data/mobile-sentences.json'),
-        fetch('./data/mobile-grammar.json').catch(() => null),
+      const [words, kanjiList, rawRads, sentences, grammarList] = await Promise.all([
+        fetchBundleJson<BundledWord[]>('mobile-words.json'),
+        fetchBundleJson<KanjiDetail[]>('mobile-kanji.json'),
+        fetchBundleJson<BundledRadical[]>('mobile-radicals.json'),
+        fetchBundleJson<ExampleSentence[]>('mobile-sentences.json'),
+        fetchBundleJson<GrammarPoint[]>('mobile-grammar.json', []),
       ]);
-
-      const words: BundledWord[] = await wordsRes.json();
-      const kanjiList: KanjiDetail[] = await kanjiRes.json();
-      const rawRads: BundledRadical[] = await radRes.json();
-      const sentences: ExampleSentence[] = await sentRes.json();
-      const grammarList: GrammarPoint[] =
-        gramRes && gramRes.ok ? await gramRes.json().catch(() => []) : [];
 
       const wordById = new Map<number, BundledWord>();
       for (const w of words) wordById.set(w.id, w);

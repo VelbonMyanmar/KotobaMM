@@ -543,6 +543,15 @@ def build_database():
     kanji_rows = []
     seen_kanji = set()
     old_jlpt_to_new = {4: 5, 3: 4, 2: 2, 1: 1}
+    # Load authoritative OpenJLPT N3/N2 split if present (never infer Kanji JLPT from vocab!)
+    oj_core = {}
+    oj_path = os.path.join(RAW_DIR, "openjlpt", "openjlpt.sqlite")
+    if os.path.exists(oj_path):
+        oj_conn = sqlite3.connect(oj_path)
+        for ch, lvl, supp in oj_conn.execute("SELECT character, level, supplementary FROM kanji"):
+            if supp == 0 and lvl and lvl.startswith("N") and lvl[1:].isdigit():
+                oj_core[ch] = int(lvl[1:])
+        oj_conn.close()
 
     for ch_obj in kd_chars:
         lit = ch_obj["literal"]
@@ -552,7 +561,17 @@ def build_database():
         grade = misc.get("grade")
         freq = misc.get("frequency")
         old_j = misc.get("jlptLevel")
-        jlpt = kanji_jlpt_inferred.get(lit) or (old_jlpt_to_new.get(old_j) if old_j else None)
+        if old_j == 4:
+            jlpt = 5
+        elif old_j == 3:
+            jlpt = 4
+        elif old_j == 2:
+            oj = oj_core.get(lit)
+            jlpt = oj if oj in (3, 2) else (3 if (grade or 8) <= 4 else 2)
+        elif old_j == 1:
+            jlpt = 1
+        else:
+            jlpt = oj_core.get(lit)
 
         rm = ch_obj.get("readingMeaning") or {}
         onyomi, kunyomi, meanings_en = [], [], []

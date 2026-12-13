@@ -3,7 +3,14 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
+const basePath = process.env.VITE_BASE_PATH || '/';
+const outDir = process.env.VITE_OUT_DIR || 'dist';
+
 export default defineConfig({
+  base: basePath,
+  build: {
+    outDir,
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -12,10 +19,13 @@ export default defineConfig({
       injectRegister: null,
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'],
       manifest: {
+        id: basePath,
+        start_url: basePath,
+        scope: basePath,
         name: 'KotobaMM — Japan-Myanmar Dictionary',
         short_name: 'KotobaMM',
         description:
-          'Takoboto-style Comprehensive Japanese-Myanmar Dictionary with Kanji Stroke Order, Conjugations, Pitch Accent & Example Sentences',
+          'Pure Japanese-Myanmar Dictionary with Kanji Stroke Order, Conjugations, Pitch Accent, JLPT Grammar & Offline Study',
         theme_color: '#dc2626',
         background_color: '#0f172a',
         display: 'standalone',
@@ -40,10 +50,13 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         runtimeCaching: [
           {
-            urlPattern: /^\/api\/(word|kanji|search|jlpt|radicals)/i,
+            urlPattern: /\/api\/(word|kanji|search|jlpt|radicals)/i,
             handler: 'NetworkFirst',
             options: {
               cacheName: 'kotobamm-api-cache',
@@ -57,13 +70,18 @@ export default defineConfig({
             },
           },
           {
-            urlPattern: /\/data\/mobile-.*\.json$/i,
-            handler: 'NetworkFirst',
+            // Offline dictionary bundles are version-busted via ?v=APP_VERSION_CODE,
+            // so CacheFirst provides instant iPhone/iPad Airplane Mode support & auto-refreshes on new releases!
+            urlPattern: /\/data\/mobile-.*\.json(\.gz)?(\?.*)?$/i,
+            handler: 'CacheFirst',
             options: {
               cacheName: 'kotobamm-mobile-bundle',
               expiration: {
-                maxEntries: 10,
-                maxAgeSeconds: 60 * 60 * 24 * 14,
+                maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
               },
             },
           },

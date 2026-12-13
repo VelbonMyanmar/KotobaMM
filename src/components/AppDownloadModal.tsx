@@ -14,7 +14,12 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { type DownloadInfo, fetchDownloadInfo } from '../lib/api';
-import { APP_VERSION_NAME, GITHUB_APK_URL, GITHUB_IOS_ZIP_URL } from '../lib/appUpdater';
+import {
+  APP_VERSION_NAME,
+  GITHUB_APK_URL,
+  GITHUB_IOS_ZIP_URL,
+  GITHUB_PAGES_IOS_URL,
+} from '../lib/appUpdater';
 
 interface AppDownloadModalProps {
   open: boolean;
@@ -58,9 +63,7 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ open, onClos
             ? GITHUB_APK_URL
             : `${selectedHost}/downloads/KotobaMM-Android.apk`;
         const targetIosUrl =
-          selectedHost === 'github'
-            ? info?.publicUrl || info?.lanUrls?.[0] || window.location.origin
-            : selectedHost;
+          selectedHost === 'github' ? GITHUB_PAGES_IOS_URL : selectedHost;
         const apkQr = await QRCode.toDataURL(targetApkUrl, { width: 172, margin: 1 });
         const iosQr = await QRCode.toDataURL(targetIosUrl, {
           width: 172,
@@ -256,22 +259,30 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ open, onClos
                 </span>
                 <span className="inline-flex items-center gap-1 text-xs font-bold text-indigo-700 dark:text-indigo-400">
                   <CheckCircle2 className="w-4 h-4" />
-                  HTTPS PWA + Xcode
+                  24/7 Cloud Offline PWA
                 </span>
               </div>
 
               <h3 className="text-base font-bold text-slate-900 dark:text-white font-mm">
-                iPhone နှင့် iPad အတွက် ထည့်သွင်းရယူရန်
+                iPhone နှင့် iPad အတွက် 24/7 Offline App သွင်းရန်
               </h3>
 
               <div className="rounded-2xl bg-white/90 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 p-3 text-xs space-y-1.5 font-mm">
                 <div className="font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5">
                   <Share className="w-3.5 h-3.5" />
-                  iPhone Safari ဖြင့် ချက်ချင်းသွင်းရန်:
+                  iPhone Safari ဖြင့် ၃ ဆင့်တည်း သွင်းယူရန် (PC ပိတ်ထားလည်း 24/7 ရသည်):
                 </div>
-                <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                  အောက်ပါ QR ကို iPhone ကင်မရာဖြင့် ဖတ်၍ Safari ဖြင့်ဖွင့်ပါ။ ထို့နောက် <strong>Share → Add to Home Screen</strong> နှိပ်၍ဖြစ်စေ၊ <strong>.mobileconfig Profile</strong> ဒေါင်း၍ဖြစ်စေ Full-screen App အဖြစ် သွင်းယူနိုင်ပါသည်။
-                </p>
+                <ol className="text-slate-600 dark:text-slate-300 leading-relaxed list-decimal list-inside space-y-0.5">
+                  <li>
+                    အောက်ပါ QR ဖတ်၍ (သို့) <code className="font-mono text-indigo-600 dark:text-indigo-400">velbonmyanmar.github.io/KotobaMM</code> ကို <strong>Safari</strong> ဖြင့် ဖွင့်ပါ။
+                  </li>
+                  <li>
+                    Safari အောက်ခြေရှိ <strong>Share (↑)</strong> ခလုတ်ကို နှိပ်ပါ။
+                  </li>
+                  <li>
+                    <strong>Add to Home Screen → Add</strong> နှိပ်လိုက်ပါက Home Screen တွင် App အစစ်အဖြစ် ပေါ်လာပြီး Offline သုံးနိုင်ပါပြီ!
+                  </li>
+                </ol>
               </div>
 
               {iosQrDataUrl && (
@@ -286,7 +297,9 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ open, onClos
                       <QrCode className="w-3.5 h-3.5 text-indigo-600" />
                       iPhone ကင်မရာဖြင့် ဖတ်၍ ဖွင့်ရန်
                     </div>
-                    <div>HTTPS လင့်ဖြစ်သဖြင့် iOS Offline PWA နှင့် အသံထွက် အပြည့်အဝ အလုပ်လုပ်ပါသည်။</div>
+                    <div>
+                      24/7 GitHub Pages HTTPS လင့်ဖြစ်သဖြင့် PC ပိတ်ထားလည်း အချိန်မရွေး ဖွင့်သွင်းနိုင်ပြီး 100% Offline အလုပ်လုပ်ပါသည်။
+                    </div>
                   </div>
                 </div>
               )}
@@ -294,12 +307,22 @@ export const AppDownloadModal: React.FC<AppDownloadModalProps> = ({ open, onClos
 
             <div className="space-y-2 pt-1">
               <a
-                href="/downloads/KotobaMM-iOS.mobileconfig"
-                download="KotobaMM-iOS.mobileconfig"
+                href={GITHUB_PAGES_IOS_URL}
+                target="_blank"
+                rel="noreferrer"
                 className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 text-sm font-extrabold shadow-sm transition font-mm"
               >
+                <Apple className="w-4 h-4" />
+                iPhone / iPad 24/7 Offline App ဖွင့်ရန် (GitHub Pages)
+              </a>
+
+              <a
+                href="/downloads/KotobaMM-iOS.mobileconfig"
+                download="KotobaMM-iOS.mobileconfig"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-indigo-300 dark:border-indigo-800 bg-white dark:bg-slate-900 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 px-4 py-2.5 text-xs font-bold transition font-mm"
+              >
                 <Download className="w-4 h-4" />
-                iOS App Profile (.mobileconfig) ဒေါင်းလုဒ်ဆွဲရန်
+                iOS Home Screen Profile (.mobileconfig) ဒေါင်းရန်
               </a>
 
               <a

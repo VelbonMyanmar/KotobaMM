@@ -25,7 +25,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const showAdmin = isLocalAdminServer();
 
   return (
-    <header className="sticky top-0 z-30 bg-white/78 dark:bg-slate-950/76 backdrop-blur-xl border-b border-slate-900/[0.06] dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_4px_24px_-8px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_8px_28px_-8px_rgba(0,0,0,0.45)]">
+    <header
+      style={{ paddingTop: 'env(safe-area-inset-top)' }}
+      className="sticky top-0 z-30 bg-white/78 dark:bg-slate-950/76 backdrop-blur-xl border-b border-slate-900/[0.06] dark:border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_4px_24px_-8px_rgba(15,23,42,0.06)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.06),0_8px_28px_-8px_rgba(0,0,0,0.45)]"
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
         {/* Left: Hamburger Menu Button + Brand */}
         <div className="flex items-center gap-2.5">

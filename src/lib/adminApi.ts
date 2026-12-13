@@ -229,3 +229,87 @@ export async function saveAdminGrammarEdit(
   });
   return await res.json();
 }
+
+export interface JlptLevelCounts {
+  5: number;
+  4: number;
+  3: number;
+  2: number;
+  1: number;
+  none: number;
+}
+
+export interface JlptAuditSample {
+  id: string | number;
+  label: string;
+  reading?: string;
+  currentLevel: number | null;
+  targetLevel: number | null;
+}
+
+export interface JlptCategoryAudit {
+  total: number;
+  mismatchesCount: number;
+  fixLevelCount: number;
+  addMissingCount: number;
+  removeBadCount: number;
+  beforeCounts: JlptLevelCounts;
+  afterCounts: JlptLevelCounts;
+  samples: JlptAuditSample[];
+}
+
+export interface FullJlptAuditResponse {
+  ok: boolean;
+  checkedAt: string;
+  sources: {
+    hasKanjidicRef: boolean;
+    hasOpenJlpt: boolean;
+    hasTanosCsv: boolean;
+    openJlptUpdatedAt: string | null;
+    kanjidicRefUpdatedAt: string | null;
+  };
+  totalMismatches: number;
+  kanji: JlptCategoryAudit;
+  vocab: JlptCategoryAudit;
+  grammar: JlptCategoryAudit;
+  error?: string;
+}
+
+export async function fetchJlptLevelAudit(): Promise<FullJlptAuditResponse | null> {
+  try {
+    const res = await fetch('/api/admin/jlpt-audit');
+    if (!res.ok) return null;
+    return (await res.json()) as FullJlptAuditResponse;
+  } catch {
+    return null;
+  }
+}
+
+export async function applyJlptLevelAudit(
+  targets: Array<'kanji' | 'vocab' | 'grammar'>
+): Promise<{
+  ok: boolean;
+  updatedKanji?: number;
+  updatedVocab?: number;
+  updatedGrammar?: number;
+  backupFile?: string;
+  audit?: FullJlptAuditResponse;
+  error?: string;
+}> {
+  const res = await fetch('/api/admin/jlpt-audit/apply', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targets }),
+  });
+  return await res.json();
+}
+
+export async function syncJlptReferenceSources(): Promise<{
+  ok: boolean;
+  synced?: string[];
+  audit?: FullJlptAuditResponse;
+  error?: string;
+}> {
+  const res = await fetch('/api/admin/jlpt-audit/sync-sources', { method: 'POST' });
+  return await res.json();
+}

@@ -106,7 +106,14 @@ def main():
 
     print(f">> Pushing KotobaMM v{v_name} to {REPO_URL} ...")
     subprocess.run(["git", "push", "-u", "origin", "main"], cwd=PROJ_DIR, check=True)
-    print(f"\nSUCCESS! KotobaMM v{v_name} is now LIVE 24/7 on GitHub Auto-Update!")
+
+    # Also deploy the matching 24/7 iOS Offline PWA update to GitHub Pages (gh-pages branch)
+    ios_pages_script = os.path.join(PROJ_DIR, "scripts", "publish_ios_pages.py")
+    if os.path.exists(ios_pages_script):
+        print(">> Updating 24/7 iOS Offline PWA on GitHub Pages (gh-pages)...")
+        subprocess.run([sys.executable, ios_pages_script], cwd=PROJ_DIR, check=True)
+
+    print(f"\nSUCCESS! KotobaMM v{v_name} is now LIVE 24/7 on GitHub Auto-Update (Android + iOS)!")
 
 
 if __name__ == "__main__":
