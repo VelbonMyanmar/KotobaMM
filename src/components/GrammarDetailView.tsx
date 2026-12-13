@@ -49,6 +49,8 @@ export const GrammarDetailView: React.FC<GrammarDetailViewProps> = ({
   const [kanjiDetails, setKanjiDetails] = useState<KanjiDetail[]>([]);
   const [extraExamples, setExtraExamples] = useState<PhraseItem[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [retryingExamples, setRetryingExamples] = useState(false);
+  const [sentenceNotice, setSentenceNotice] = useState('');
   const [hasMoreExamples, setHasMoreExamples] = useState(true);
 
   const [aiGenerating, setAiGenerating] = useState(false);
@@ -68,6 +70,7 @@ export const GrammarDetailView: React.FC<GrammarDetailViewProps> = ({
   useEffect(() => {
     setActiveTab('grammar');
     setExtraExamples([]);
+    setSentenceNotice('');
     setHasMoreExamples(true);
     setEditing(false);
     setDraft(grammar);
@@ -115,6 +118,7 @@ export const GrammarDetailView: React.FC<GrammarDetailViewProps> = ({
   const handleLoadMoreExamples = async () => {
     if (!cleanPattern) return;
     setLoadingMore(true);
+    setSentenceNotice('');
     try {
       const seen = new Set(allExamples.map((e) => e.jp));
       const { items: fresh, totalAvailable } = await fetchMassifExamples(
@@ -129,22 +133,54 @@ export const GrammarDetailView: React.FC<GrammarDetailViewProps> = ({
         return;
       }
 
-      const translated = await translateSentencesViaServerAi(
+      const { items: translated, serverError } = await translateSentencesViaServerAi(
         0,
         fresh.map((jp) => ({ jp, tag: 'ဂျပန်အသုံးဝါကျ' }))
       );
-      const items: PhraseItem[] = fresh.map((jp) => {
-        const hit = translated.find((t) => t.jp === jp);
+      const items: PhraseItem[] = fresh.map((jp, idx) => {
+        const hit =
+          translated.find((t) => t.jp === jp) ||
+          (translated[idx]?.mm ? translated[idx] : undefined);
         return {
           jp,
           mm: hit?.mm || '',
           tag: 'ဂျပန်အသုံးဝါကျ',
         };
       });
+      if (serverError && items.some((it) => !it.mm)) {
+        setSentenceNotice(serverError);
+      }
       setExtraExamples((prev) => [...prev, ...items]);
       setHasMoreExamples(totalAvailable > fresh.length);
     } finally {
       setLoadingMore(false);
+    }
+  };
+
+  const handleRetryMissingExamples = async () => {
+    const missing = extraExamples.filter((e) => e.jp && !e.mm.trim());
+    if (missing.length === 0) return;
+    setRetryingExamples(true);
+    setSentenceNotice('');
+    try {
+      const { items: translated, serverError } = await translateSentencesViaServerAi(
+        0,
+        missing.map((e) => ({ jp: e.jp, tag: e.tag }))
+      );
+      const map = new Map<string, string>();
+      translated.forEach((t) => {
+        if (t.jp && t.mm) map.set(t.jp, t.mm);
+      });
+      if (map.size > 0) {
+        setExtraExamples((prev) =>
+          prev.map((item) => (!item.mm && map.has(item.jp) ? { ...item, mm: map.get(item.jp)! } : item))
+        );
+      }
+      if (serverError && map.size < missing.length) {
+        setSentenceNotice(serverError);
+      }
+    } finally {
+      setRetryingExamples(false);
     }
   };
 
@@ -576,11 +612,13 @@ export const GrammarDetailView: React.FC<GrammarDetailViewProps> = ({
         <PhrasesTabContent
           headword={cleanPattern}
           examples={allExamples}
-          translating={aiGenerating}
+          translating={aiGenerating || retryingExamples}
           loadingMore={loadingMore}
+          notice={sentenceNotice}
           hasMore={hasMoreExamples}
           ttsSpeed={settings.ttsSpeed}
           onLoadMore={() => void handleLoadMoreExamples()}
+          onRetryMissing={() => void handleRetryMissingExamples()}
           onQuickSearch={onQuickSearch}
         />
       )}

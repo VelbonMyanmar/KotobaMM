@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Loader2, RefreshCw, X } from 'lucide-react';
+import { CheckCircle2, Download, Loader2, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import { performAutoUpdate, type RemoteVersionInfo } from '../lib/appUpdater';
 
 interface UpdatePromptModalProps {
@@ -14,17 +14,29 @@ export const UpdatePromptModal: React.FC<UpdatePromptModalProps> = ({
   const [updating, setUpdating] = useState(false);
   const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [needsPermission, setNeedsPermission] = useState(false);
+  const [installerOpened, setInstallerOpened] = useState(false);
 
   if (!updateInfo) return null;
 
   const handleStartUpdate = async () => {
     setUpdating(true);
     setError(null);
+    setNeedsPermission(false);
+    setInstallerOpened(false);
     setPercent(1);
     try {
-      await performAutoUpdate(updateInfo, (p) => setPercent(p));
+      const res = await performAutoUpdate(updateInfo, (p) => setPercent(p));
+      if (res?.needsPermission) {
+        setNeedsPermission(true);
+      } else {
+        setPercent(100);
+        setInstallerOpened(true);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'အပ်ပဒိတ် ဒေါင်းလုဒ်မအောင်မြင်ပါ။');
+    } finally {
+      // Never freeze the modal on "သွင်းယူနေသည်..." if Android installer opens or user returns from Settings
       setUpdating(false);
     }
   };
@@ -42,7 +54,7 @@ export const UpdatePromptModal: React.FC<UpdatePromptModalProps> = ({
                 နောက်ဆုံးပေါ် ဗားရှင်းသစ် ထွက်နေပါပြီ!
               </h3>
               <p className="text-xs text-emerald-600 dark:text-emerald-400 font-bold">
-                Version {updateInfo.versionName} ရရှိနိုင်ပါပြီ
+                Version {updateInfo.versionName} (Build {updateInfo.versionCode}) ရရှိနိုင်ပါပြီ
               </p>
             </div>
           </div>
@@ -79,6 +91,24 @@ export const UpdatePromptModal: React.FC<UpdatePromptModalProps> = ({
           </div>
         )}
 
+        {needsPermission && (
+          <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 p-3 text-xs text-amber-800 dark:text-amber-200 font-mm flex items-start gap-2 leading-relaxed">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+            <span>
+              ဖုန်း Settings ထဲတွင် KotobaMM အတွက် <strong>&quot;Install unknown apps / Allow from this source&quot;</strong> ခွင့်ပြုချက် ဖွင့်ပေးပြီးနောက် ဤအက်ပ်သို့ ပြန်လာ၍ <strong>&quot;ယခု အပ်ပဒိတ်လုပ်မည်&quot;</strong> ကို ထပ်နှိပ်ပါ။
+            </span>
+          </div>
+        )}
+
+        {installerOpened && !error && (
+          <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-200 font-mm flex items-start gap-2 leading-relaxed">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+            <span>
+              Android Installer ပွင့်လာပါပြီ — <strong>&quot;Update / Install&quot;</strong> ကို နှိပ်၍ သွင်းယူပါ။ သွင်းပြီးပါက ဗားရှင်းသစ်သို့ အလိုအလျောက် ပြောင်းသွားပါမည်။
+            </span>
+          </div>
+        )}
+
         {error && (
           <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 p-2.5 text-xs text-rose-700 dark:text-rose-300 font-mm">
             {error}
@@ -104,12 +134,12 @@ export const UpdatePromptModal: React.FC<UpdatePromptModalProps> = ({
             {updating ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                သွင်းယူနေသည်...
+                ဒေါင်းလုဒ်ဆွဲနေသည်...
               </>
             ) : (
               <>
                 <Download className="w-4 h-4" />
-                ယခု အပ်ပဒိတ်လုပ်မည်
+                {needsPermission || installerOpened ? 'ထပ်မံ သွင်းယူမည်' : 'ယခု အပ်ပဒိတ်လုပ်မည်'}
               </>
             )}
           </button>

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   CheckCircle2,
   Cpu,
   Database,
@@ -10,16 +11,20 @@ import {
   Plus,
   RefreshCw,
   Rocket,
+  SearchCheck,
   ShieldCheck,
   Sparkles,
   Square,
   Trash2,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
   addAdminLexiconPack,
+  type AdminAuditResult,
   type AdminStatus,
   deleteSavedAdminKey,
+  fetchAdminAudit,
   fetchAdminStatus,
   publishAdminRelease,
   saveAdminConfig,
@@ -64,7 +69,9 @@ export const AdminCenterModal: React.FC<AdminCenterModalProps> = ({ open, onClos
   const [publishing, setPublishing] = useState(false);
   const [publishMsg, setPublishMsg] = useState('');
 
-  // Corpus Sync & Custom/AI Lexicon Pack Adder
+  // Corpus Sync, DB Health Audit & Custom/AI Lexicon Pack Adder
+  const [audit, setAudit] = useState<AdminAuditResult | null>(null);
+  const [auditing, setAuditing] = useState(false);
   const [syncingCorpus, setSyncingCorpus] = useState(false);
   const [syncMsg, setSyncMsg] = useState('');
   const [packCategory, setPackCategory] = useState<'slang' | 'grammar' | 'kotowaza' | 'onomatopoeia'>('slang');
@@ -72,6 +79,16 @@ export const AdminCenterModal: React.FC<AdminCenterModalProps> = ({ open, onClos
   const [packItemsText, setPackItemsText] = useState('');
   const [addingPack, setAddingPack] = useState(false);
   const [packMsg, setPackMsg] = useState('');
+
+  const handleRunAudit = async () => {
+    setAuditing(true);
+    try {
+      const res = await fetchAdminAudit();
+      if (res) setAudit(res);
+    } finally {
+      setAuditing(false);
+    }
+  };
 
   const refreshStatus = async (first = false) => {
     const st = await fetchAdminStatus();
@@ -87,6 +104,7 @@ export const AdminCenterModal: React.FC<AdminCenterModalProps> = ({ open, onClos
   useEffect(() => {
     if (!open) return;
     void refreshStatus(true);
+    void handleRunAudit();
     const timer = setInterval(() => void refreshStatus(false), 2000);
     return () => clearInterval(timer);
   }, [open]);
@@ -514,6 +532,9 @@ export const AdminCenterModal: React.FC<AdminCenterModalProps> = ({ open, onClos
               <option value="ALL_DB">
                 🌐 Database တစ်ခုလုံး (ALL_DB — JLPT + သဒ္ဒါ/ဗန်းစကား/စကားပုံ + စာလုံးအားလုံး)
               </option>
+              <option value="REPAIR_INCOMPLETE">
+                🔧 မပြည့်စုံသေးသော Definition အကြောင်းကျန် + 国語辞典 ဥပမာများ ပြန်ဖြည့်မည် (REPAIR_INCOMPLETE)
+              </option>
               <option value="GRAMMAR_ALL">📘 JLPT N5~N1 သဒ္ဒါ (Grammar) အားလုံး</option>
               <option value="ONOMATOPOEIA">🔊 မြည်သံစွဲ / အမူအရာပြ (Onomatopoeia) အားလုံး</option>
               <option value="KOTOWAZA">🏮 စကားပုံ / 四字熟語 / အီဒီယမ် (Kotowaza) အားလုံး</option>
@@ -620,25 +641,107 @@ export const AdminCenterModal: React.FC<AdminCenterModalProps> = ({ open, onClos
           )}
         </div>
 
-        {/* 2B. Data Update Center: Official JMdict Live Sync + AI Grammar/Slang/Kotowaza Pack Adder */}
+        {/* 2B. Data Health Audit & Update Center: Check Completeness + Official JMdict Live Sync + AI Lexicon Pack Adder */}
         <div className="rounded-2xl border border-violet-200 dark:border-violet-900/60 bg-violet-50/30 dark:bg-violet-950/15 p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="text-xs font-bold text-violet-950 dark:text-violet-200 flex items-center gap-1.5 font-mm">
-              <Sparkles className="w-4 h-4 text-violet-600" />
-              ၃။ ဒေတာအသစ် Update ရယူခြင်း (Official Sync + AI သဒ္ဒါ / Slang / စကားပုံ အသစ်ထပ်ဖြည့်စနစ်)
+              <SearchCheck className="w-4 h-4 text-violet-600" />
+              ၃။ Database ပြည့်စုံမှု စစ်ဆေးခြင်း & Update ရယူခြင်း (Health Audit + Official Sync + AI ထပ်ဖြည့်စနစ်)
             </div>
-            <button
-              type="button"
-              disabled={syncingCorpus}
-              onClick={() => void handleSyncCorpus()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-slate-900 border border-violet-300 dark:border-violet-700 hover:bg-violet-50 text-violet-800 dark:text-violet-200 px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-50 font-mm"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncingCorpus ? 'animate-spin' : ''}`} />
-              {syncingCorpus
-                ? 'GitHub JMdict မှ Sync ဆွဲနေသည်...'
-                : 'တရားဝင် JMdict အဘိဓာန် ဒေတာအသစ် Sync လုပ်မည်'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={auditing}
+                onClick={() => void handleRunAudit()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 text-slate-800 dark:text-slate-200 px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-50 font-mm"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${auditing ? 'animate-spin' : ''}`} />
+                {auditing ? 'စစ်ဆေးနေသည်...' : 'ပြန်စစ်ဆေးမည်'}
+              </button>
+              <button
+                type="button"
+                disabled={syncingCorpus}
+                onClick={() => void handleSyncCorpus()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white dark:bg-slate-900 border border-violet-300 dark:border-violet-700 hover:bg-violet-50 text-violet-800 dark:text-violet-200 px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-50 font-mm"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${syncingCorpus ? 'animate-spin' : ''}`} />
+                {syncingCorpus
+                  ? 'GitHub JMdict မှ Sync ဆွဲနေသည်...'
+                  : 'တရားဝင် JMdict အဘိဓာန် ဒေတာအသစ် Sync လုပ်မည်'}
+              </button>
+            </div>
           </div>
+
+          {/* Live Database Health & Completeness Audit Grid */}
+          {audit && (
+            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/70 p-3.5 space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 p-2.5">
+                  <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300 font-mm">
+                    Definition အကြောင်းကျန်
+                  </div>
+                  <div className="text-sm font-extrabold text-amber-700 dark:text-amber-200 mt-0.5">
+                    {audit.incompleteDefsWords.toLocaleString()} လုံး
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60 p-2.5">
+                  <div className="text-[11px] font-bold text-amber-800 dark:text-amber-300 font-mm">
+                    国語辞典 ဥပမာ မပြန်ရသေး
+                  </div>
+                  <div className="text-sm font-extrabold text-amber-700 dark:text-amber-200 mt-0.5">
+                    {audit.untranslatedWiktExWords.toLocaleString()} လုံး
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 p-2.5">
+                  <div className="text-[11px] font-bold text-slate-600 dark:text-slate-300 font-mm">
+                    မပြန်ရသေး စာလုံးကျန်
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-800 dark:text-slate-100 mt-0.5">
+                    {audit.untranslatedWords.toLocaleString()} လုံး
+                  </div>
+                </div>
+
+                <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-900/60 p-2.5">
+                  <div className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300 font-mm">
+                    GitHub JMdict နောက်ဆုံးဗားရှင်း
+                  </div>
+                  <div className="text-xs font-extrabold font-mono text-emerald-700 dark:text-emerald-200 mt-1 truncate" title={audit.latestGithubRelease}>
+                    {audit.latestGithubRelease || 'offline'}
+                  </div>
+                  {audit.latestPublishedAt && (
+                    <div className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 font-mono">
+                      {audit.latestPublishedAt.slice(0, 10)}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {audit.totalRepairableWords > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <div className="text-[11px] text-amber-800 dark:text-amber-300 flex items-center gap-1.5 font-mm">
+                    <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      ဘာသာပြန်ပြီးသား စာလုံးများအနက် <strong>{audit.totalRepairableWords.toLocaleString()} လုံး</strong> တွင် Definition ဒုတိယ/တတိယအကြောင်း သို့မဟုတ် 国語辞典 ဥပမာ မြန်မာပြန် ကျန်ရှိနေပါသည်။
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!status?.hasApiKey || bs?.running}
+                    onClick={() => {
+                      setBatchGroup('REPAIR_INCOMPLETE');
+                      void startAdminBatch('REPAIR_INCOMPLETE', 0);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white px-3.5 py-1.5 text-xs font-extrabold cursor-pointer disabled:opacity-50 font-mm shrink-0"
+                  >
+                    <Wrench className="w-3.5 h-3.5" />
+                    ကျန်နေသမျှ ({audit.totalRepairableWords.toLocaleString()} လုံး) အော်တိုပြန်ဖြည့်မည်
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {syncMsg && (
             <div className="text-xs font-bold font-mm text-emerald-700 dark:text-emerald-300">

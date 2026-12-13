@@ -159,10 +159,43 @@ const SENTENCE_BATCH_RESPONSE_SCHEMA = {
   items: {
     type: 'OBJECT',
     properties: {
-      jp: { type: 'STRING' },
+      idx: { type: 'INTEGER' },
       mm: { type: 'STRING' },
     },
-    required: ['jp', 'mm'],
+    required: ['idx', 'mm'],
+  },
+};
+
+const REPAIR_INCOMPLETE_SCHEMA = {
+  type: 'ARRAY',
+  items: {
+    type: 'OBJECT',
+    properties: {
+      id: { type: 'INTEGER' },
+      defs: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            idx: { type: 'INTEGER' },
+            mm: { type: 'STRING' },
+          },
+          required: ['idx', 'mm'],
+        },
+      },
+      wiktEx: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            idx: { type: 'INTEGER' },
+            mm: { type: 'STRING' },
+          },
+          required: ['idx', 'mm'],
+        },
+      },
+    },
+    required: ['id', 'defs'],
   },
 };
 
@@ -371,6 +404,7 @@ export function registerAdminRoutes(app: Express, db: Database.Database, rootDir
               !name.includes('live') &&
               !name.includes('audio') &&
               !name.includes('computer-use') &&
+              !name.includes('customtools') &&
               !name.includes('embedding') &&
               !name.includes('aqa') &&
               !name.includes('robotics')
@@ -714,7 +748,110 @@ export function registerAdminRoutes(app: Express, db: Database.Database, rootDir
     }
   }
 
+  interface IncompleteWordTask {
+    id: number;
+    kanji: string;
+    kana: string;
+    allDefsJp: string[];
+    existingDefsMm: string[];
+    missingDefs: Array<{ idx: number; jp: string }>;
+    missingWiktEx: Array<{ idx: number; jp: string }>;
+    enriched: Record<string, unknown>;
+  }
+
+  function scanIncompleteTranslatedWords(limit = 0): {
+    totalIncompleteWords: number;
+    incompleteDefsCount: number;
+    untranslatedWiktCount: number;
+    tasks: IncompleteWordTask[];
+  } {
+    const rows = db
+      .prepare(
+        `SELECT w.id, w.kanji_primary, w.kana_primary, w.data_json, a.enriched_json
+         FROM words w
+         JOIN ai_cache a ON a.word_id = w.id
+         ORDER BY COALESCE(w.jlpt, 0) DESC, w.is_common DESC, w.id ASC`
+      )
+      .all() as Array<{
+      id: number;
+      kanji_primary: string;
+      kana_primary: string;
+      data_json: string;
+      enriched_json: string;
+    }>;
+
+    let totalIncompleteWords = 0;
+    let incompleteDefsCount = 0;
+    let untranslatedWiktCount = 0;
+    const tasks: IncompleteWordTask[] = [];
+
+    for (const r of rows) {
+      let parsed: { defsJp?: string[]; wiktExamples?: string[] } = {};
+      let enriched: {
+        defsJp?: string[];
+        defsMm?: string[];
+        examples?: Array<{ jp: string; mm?: string; tag?: string }>;
+        [k: string]: unknown;
+      } = {};
+      try {
+        parsed = JSON.parse(r.data_json || '{}');
+        enriched = JSON.parse(r.enriched_json || '{}');
+      } catch {
+        continue;
+      }
+
+      const jpDefs = (
+        Array.isArray(enriched.defsJp) && enriched.defsJp.length > 0
+          ? enriched.defsJp
+          : parsed.defsJp || []
+      ).filter((d) => d && d.trim());
+      const mmDefs = Array.isArray(enriched.defsMm) ? enriched.defsMm : [];
+
+      const missingDefs: Array<{ idx: number; jp: string }> = [];
+      for (let i = 0; i < jpDefs.length; i++) {
+        if (!(mmDefs[i] || '').trim()) {
+          missingDefs.push({ idx: i, jp: jpDefs[i] });
+        }
+      }
+
+      const exTranslated = new Set(
+        (enriched.examples || []).filter((e) => e.jp && (e.mm || '').trim()).map((e) => e.jp.trim())
+      );
+      const missingWiktEx: Array<{ idx: number; jp: string }> = [];
+      (parsed.wiktExamples || []).forEach((wex, i) => {
+        const clean = (wex || '').trim();
+        if (clean && !exTranslated.has(clean)) {
+          missingWiktEx.push({ idx: i, jp: clean });
+        }
+      });
+
+      if (missingDefs.length > 0) incompleteDefsCount++;
+      if (missingWiktEx.length > 0) untranslatedWiktCount++;
+
+      if (missingDefs.length > 0 || missingWiktEx.length > 0) {
+        totalIncompleteWords++;
+        if (limit > 0 && tasks.length < limit) {
+          tasks.push({
+            id: r.id,
+            kanji: r.kanji_primary,
+            kana: r.kana_primary,
+            allDefsJp: jpDefs,
+            existingDefsMm: mmDefs,
+            missingDefs,
+            missingWiktEx,
+            enriched,
+          });
+        }
+      }
+    }
+
+    return { totalIncompleteWords, incompleteDefsCount, untranslatedWiktCount, tasks };
+  }
+
   function countRemainingForGroup(group: string): number {
+    if (group === 'REPAIR_INCOMPLETE') {
+      return scanIncompleteTranslatedWords(0).totalIncompleteWords;
+    }
     if (group === 'GRAMMAR_ALL') {
       return countRemainingGrammar();
     }
@@ -939,6 +1076,111 @@ ${JSON.stringify(gTodo)}`;
             }
           }
 
+          // Phase A3: Repair Incomplete Definitions (`defsMm` blank/short) & Untranslated `国語辞典` Examples!
+          if (group === 'REPAIR_INCOMPLETE') {
+            const repairLimit = Math.min(35, Math.max(12, Math.floor(liveCfg.chunkSize / 2)));
+            const { tasks: repairTasks } = scanIncompleteTranslatedWords(repairLimit);
+            if (repairTasks.length === 0) {
+              batchState.statusNote =
+                'ဘာသာပြန် မပြည့်စုံသေးသော စာလုံးအားလုံး (Definition + 国語辞典 ဥပမာ) ၁၀၀% ပြန်ဖြည့်ပြီးစီးပါပြီ!';
+              const cfgDone = readNormalizedConfig();
+              cfgDone.autoResume = { active: false, group, limit: 0 };
+              saveNormalizedConfig(cfgDone);
+              break;
+            }
+
+            batchState.currentWord = `ပြန်ဖြည့်နေသည်: ${repairTasks
+              .slice(0, 5)
+              .map((t) => t.kanji)
+              .join('、')}`;
+            batchState.statusNote =
+              'ကျန်နေသော Definition အကြောင်းများနှင့် 国語辞典 ဥပမာဝါကျများကို 1-to-1 ပြန်ဖြည့်နေသည်...';
+
+            const rInput = repairTasks.map((t) => ({
+              id: t.id,
+              kanji: t.kanji,
+              kana: t.kana,
+              missingDefs: t.missingDefs,
+              missingWiktEx: t.missingWiktEx,
+            }));
+
+            const rPrompt = `သင်သည် မြန်မာလူမျိုး ဝါရင့် ဂျပန်–မြန်မာ အဘိဓာန်ပညာရှင်ဖြစ်သည်။
+အောက်ပါ စကားလုံးတစ်ခုချင်းစီ၏ ကျန်နေသေးသော ဂျပန်ဖွင့်ဆိုချက် (missingDefs) နှင့် ဥပမာဝါကျ (missingWiktEx) **အားလုံးကို တစ်ကြောင်းမှ မချန်ဘဲ** အင်္ဂလိပ်မဖြတ်ဘဲ သဘာဝကျကျ မြန်မာလို တိုက်ရိုက်ဘာသာပြန်ပေးပါ။
+- missingDefs ထဲရှိ idx တိုင်းအတွက် defs array ထဲတွင် တူညီသော idx နှင့် မြန်မာဘာသာပြန် (mm) အပြည့်အစုံ ပါရမည် (အလွတ် "" လုံးဝမထည့်ရ)။
+- missingWiktEx ထဲရှိ idx တိုင်းအတွက် wiktEx array ထဲတွင် တူညီသော idx နှင့် မြန်မာဘာသာပြန် (mm) အပြည့်အစုံ ပါရမည်။
+
+Input JSON:
+${JSON.stringify(rInput)}`;
+
+            try {
+              const { data: rOut, usedModel, usedKeyLabel } = await callGeminiDynamicJson<
+                Array<{
+                  id: number;
+                  defs?: Array<{ idx: number; mm: string }>;
+                  wiktEx?: Array<{ idx: number; mm: string }>;
+                }>
+              >(rPrompt, { expectArray: true, responseSchema: REPAIR_INCOMPLETE_SCHEMA });
+
+              batchState.activeModel = usedModel;
+              batchState.activeKeyLabel = usedKeyLabel;
+
+              let repairedCount = 0;
+              const tx = db.transaction(() => {
+                for (const item of rOut || []) {
+                  const task = repairTasks.find((t) => t.id === item.id);
+                  if (!task) continue;
+                  const nextDefsMm = task.allDefsJp.map((_, i) => (task.existingDefsMm[i] || '').trim());
+                  for (const d of item.defs || []) {
+                    if (d && typeof d.idx === 'number' && d.mm?.trim() && d.idx < nextDefsMm.length) {
+                      nextDefsMm[d.idx] = d.mm.trim();
+                    }
+                  }
+
+                  const existingEx = Array.isArray(task.enriched.examples)
+                    ? [...(task.enriched.examples as Array<{ jp: string; mm: string; tag?: string }>)]
+                    : [];
+                  const exMap = new Map(existingEx.map((e) => [e.jp, e]));
+                  for (const wx of item.wiktEx || []) {
+                    const origW = task.missingWiktEx.find((m) => m.idx === wx.idx);
+                    if (origW && wx.mm?.trim()) {
+                      exMap.set(origW.jp, { jp: origW.jp, mm: wx.mm.trim(), tag: '国語辞典' });
+                      const sentExists = db
+                        .prepare(`SELECT 1 FROM sentences WHERE jp = ? LIMIT 1`)
+                        .get(origW.jp);
+                      if (!sentExists) {
+                        db.prepare(
+                          `INSERT INTO sentences (jp, mm, en, source) VALUES (?, ?, '', 'curated')`
+                        ).run(origW.jp, wx.mm.trim());
+                      }
+                    }
+                  }
+
+                  const nextEnriched = {
+                    ...task.enriched,
+                    defsJp: task.allDefsJp,
+                    defsMm: nextDefsMm,
+                    examples: Array.from(exMap.values()),
+                  };
+                  db.prepare(
+                    `INSERT OR REPLACE INTO ai_cache (word_id, enriched_json, updated_at) VALUES (?, ?, datetime('now'))`
+                  ).run(task.id, JSON.stringify(nextEnriched));
+                  repairedCount++;
+                }
+              });
+              tx();
+              batchState.doneInSession += repairedCount;
+              batchState.remainingNow = countRemainingForGroup(group);
+              batchState.lastError = '';
+              continue;
+            } catch (err) {
+              batchState.lastError = err instanceof Error ? err.message : 'Repair batch error';
+              batchState.statusNote =
+                '⏳ Limit ခေတ္တပြည့်နေ၍ ၁၅ စက္ကန့် စောင့်ပြီး မပြည့်စုံသေးသော စာလုံးများ ပြန်ဖြည့်ပါမည်...';
+              await new Promise((r) => setTimeout(r, 15000));
+              continue;
+            }
+          }
+
           // Phase B: Untranslated Words (includes wiktExamples so 国語辞典 examples get translated too!)
           const whereSql = buildGroupWhereSql(group);
           const isPinned8k = /^gemini-(?:1\.|2\.0)/.test(liveCfg.preferredModel);
@@ -995,15 +1237,15 @@ ${JSON.stringify(gTodo)}`;
               kanji: r.kanji_primary,
               kana: r.kana_primary,
               pos: JSON.parse(r.pos_primary || '[]').slice(0, 3),
-              defsJp: (p.defsJp || []).slice(0, 4),
-              wiktEx: (p.wiktExamples || []).slice(0, 3),
+              defsJp: (p.defsJp || []).slice(0, 6),
+              wiktEx: (p.wiktExamples || []).slice(0, 4),
             };
           });
 
           const prompt = `သင်သည် မြန်မာလူမျိုး ဝါရင့် ဂျပန်–မြန်မာ အဘိဓာန်ပညာရှင်ဖြစ်သည်။
 အောက်ပါ ဂျပန်စကားလုံးများကို အင်္ဂလိပ်မဖြတ်ဘဲ မြန်မာလူမျိုး ဖတ်လိုက်သည်နှင့် ချက်ချင်းနားလည်သဘောပေါက်သော သဘာဝကျသည့် မြန်မာစကားအသုံးအနှုန်းစစ်စစ်သို့ ဘာသာပြန်ပါ။
 - စကားလုံးချင်း တိုက်ရိုက်ကပ်ပြန်ခြင်း လုံးဝမလုပ်ရ။
-- ဖွင့်ဆိုချက် (defsMm) တွင် စာဆန်ပြီး ရှင်းလင်းချောမွေ့စွာ ရေးပါ (ဗျ/နော်/ရှင့် မပါရ)။ defsJp အလွတ်ဖြစ်နေပါက newDefsJp တွင် ဂျပန်လို ဖွင့်ဆိုချက် ၁ ကြောင်းရေးပြီး defsMm တွင် မြန်မာပြန်ထည့်ပါ။
+- **အထူးအရေးကြီး (1-to-1 Definitions):** Input ရှိ defsJp တွင် စာကြောင်း N ကြောင်း ပါဝင်ပါက defsMm တွင်လည်း **အတိအကျ N ကြောင်း** (တစ်ကြောင်းချင်းစီ 1-to-1) မြန်မာဘာသာပြန် အပြည့်အစုံ ပါရမည် — စာကြောင်းပေါင်းချုံ့ခြင်း၊ နောက်အကြောင်းများကို အလွတ် "" ချန်ထားခြင်း လုံးဝမလုပ်ရ။ စာဆန်ပြီး ရှင်းလင်းချောမွေ့စွာ ရေးပါ (ဗျ/နော်/ရှင့် မပါရ)။ defsJp အလွတ်ဖြစ်နေပါက newDefsJp တွင် ဂျပန်လို ဖွင့်ဆိုချက် ၁ ကြောင်းရေးပြီး defsMm တွင် မြန်မာပြန်ထည့်ပါ။
 - examples တွင် wiktEx ပါဝါကျများအားလုံးကို မြန်မာပြန်ထည့်ပေးပြီး စုစုပေါင်း သဘာဝကျသော ဂျပန်–မြန်မာ ဥပမာဝါကျ အနည်းဆုံး ၃ ကြောင်းစီ ပြည့်အောင် ထည့်ပေးပါ။
 
 Input JSON:
@@ -1485,21 +1727,36 @@ Return JSON:
       }
 
       if (needAi.length > 0) {
+        const indexedInput = needAi.map((jp, idx) => ({ idx, jp }));
         const prompt = `သင်သည် မြန်မာလူမျိုး ဝါရင့် ဂျပန်–မြန်မာ ဘာသာပြန်ပညာရှင်ဖြစ်သည်။
-အောက်ပါ ဂျပန်ဥပမာဝါကျများကို အင်္ဂလိပ်မဖြတ်ဘဲ ဂျပန်ဝါကျ၏ ဆိုလိုရင်းနှင့် လေသံအတိုင်း မြန်မာလူမျိုး ဖတ်လိုက်သည်နှင့် သဘာဝကျကျ နားလည်လွယ်သော မြန်မာဝါကျများသို့ တိုက်ရိုက်ဘာသာပြန်ပါ (စာလုံးချင်း တိုက်ရိုက်ကပ်မပြန်ရ)။
+အောက်ပါ ဂျပန်ဥပမာဝါကျ ${needAi.length} ကြောင်းလုံးကို တစ်ကြောင်းမှ မချန်ဘဲ အင်္ဂလိပ်မဖြတ်ဘဲ ဂျပန်ဝါကျ၏ ဆိုလိုရင်းနှင့် လေသံအတိုင်း မြန်မာလူမျိုး ဖတ်လိုက်သည်နှင့် သဘာဝကျကျ နားလည်လွယ်သော မြန်မာဝါကျများသို့ တိုက်ရိုက်ဘာသာပြန်ပါ။
+Input ရှိ idx (0 မှ ${needAi.length - 1}) တိုင်းအတွက် { idx, mm } အတိအကျ ပြန်ထုတ်ပေးပါ။
 
-Input Japanese Sentences JSON:
-${JSON.stringify(needAi)}`;
+Input JSON:
+${JSON.stringify(indexedInput)}`;
 
-        const { data: aiPairs } = await callGeminiDynamicJson<
-          Array<{ jp: string; mm: string }>
-        >(prompt, { expectArray: true, responseSchema: SENTENCE_BATCH_RESPONSE_SCHEMA });
+        let aiPairs: Array<{ idx: number; mm: string }> = [];
+        try {
+          const out = await callGeminiDynamicJson<Array<{ idx: number; mm: string }>>(prompt, {
+            expectArray: true,
+            responseSchema: SENTENCE_BATCH_RESPONSE_SCHEMA,
+          });
+          aiPairs = out.data || [];
+        } catch {
+          // One quick retry in case concurrent batch briefly saturated a model
+          await new Promise((r) => setTimeout(r, 2500));
+          const out2 = await callGeminiDynamicJson<Array<{ idx: number; mm: string }>>(prompt, {
+            expectArray: true,
+            responseSchema: SENTENCE_BATCH_RESPONSE_SCHEMA,
+          });
+          aiPairs = out2.data || [];
+        }
 
-        // Map by exact jp or positional fallback
-        (aiPairs || []).forEach((pair, idx) => {
+        aiPairs.forEach((pair, pos) => {
           const mm = (pair?.mm || '').trim();
           if (!mm) return;
-          const targetJp = needAi.includes(pair.jp) ? pair.jp : needAi[idx];
+          const targetIdx = typeof pair.idx === 'number' && needAi[pair.idx] ? pair.idx : pos;
+          const targetJp = needAi[targetIdx];
           if (targetJp) preMatched.set(targetJp, mm);
         });
       }
@@ -1551,6 +1808,166 @@ ${JSON.stringify(needAi)}`;
         error: e instanceof Error ? e.message : 'Sentence translation failed',
         items: [],
       });
+    }
+  });
+
+  // 4c. On-Demand 1-to-1 Missing Definition Lines Translator (fixes words where line 2/3/4 was left untranslated!)
+  app.post('/api/word/:id/translate-missing-defs', async (req, res) => {
+    try {
+      const cfg = readNormalizedConfig();
+      if (cfg.apiKeys.length === 0) {
+        res.json({ ok: false, defsMm: [] });
+        return;
+      }
+
+      const wordId = Number(req.params.id || 0);
+      const row = db
+        .prepare(`SELECT id, kanji_primary, kana_primary, data_json FROM words WHERE id = ?`)
+        .get(wordId) as
+        | { id: number; kanji_primary: string; kana_primary: string; data_json: string }
+        | undefined;
+      if (!row) {
+        res.status(404).json({ ok: false, error: 'Word not found' });
+        return;
+      }
+
+      const parsed = JSON.parse(row.data_json || '{}');
+      const aiRow = db
+        .prepare(`SELECT enriched_json FROM ai_cache WHERE word_id = ?`)
+        .get(wordId) as { enriched_json: string } | undefined;
+      const enriched = aiRow ? JSON.parse(aiRow.enriched_json) : null;
+
+      const reqDefsJp: string[] = Array.isArray(req.body?.defsJp) ? req.body.defsJp : [];
+      const jpDefs = (
+        reqDefsJp.length > 0
+          ? reqDefsJp
+          : enriched?.defsJp?.length > 0
+          ? enriched.defsJp
+          : parsed.defsJp || []
+      )
+        .map((s: string) => String(s || '').trim())
+        .filter(Boolean);
+
+      const existingMm: string[] = Array.isArray(enriched?.defsMm) ? [...enriched.defsMm] : [];
+      const nextDefsMm = jpDefs.map((_: string, i: number) => (existingMm[i] || '').trim());
+      const missing = jpDefs
+        .map((jp: string, idx: number) => ({ idx, jp }))
+        .filter((x: { idx: number; jp: string }) => !nextDefsMm[x.idx]);
+
+      if (missing.length === 0) {
+        res.json({ ok: true, defsMm: nextDefsMm });
+        return;
+      }
+
+      const prompt = `သင်သည် မြန်မာလူမျိုး ဝါရင့် ဂျပန်–မြန်မာ အဘိဓာန်ပညာရှင်ဖြစ်သည်။
+ဂျပန်စကားလုံး "${row.kanji_primary} (${row.kana_primary})" ၏ အောက်ပါ ဂျပန်–ဂျပန် အဘိဓာန် ဖွင့်ဆိုချက် (国語辞典) ${missing.length} ကြောင်းလုံးကို တစ်ကြောင်းမှ မချန်ဘဲ အင်္ဂလိပ်မဖြတ်ဘဲ စာဆန်ပြီး မြန်မာလူမျိုး နားလည်လွယ်သော မြန်မာအဓိပ္ပာယ်သို့ တိုက်ရိုက်ဘာသာပြန်ပါ (ဗျ/နော်/ရှင့် မပါရ)။
+Input ရှိ idx တိုင်းအတွက် { idx, mm } အတိအကျ ပြန်ထုတ်ပေးပါ။
+
+Input JSON:
+${JSON.stringify(missing)}`;
+
+      const { data: translated } = await callGeminiDynamicJson<Array<{ idx: number; mm: string }>>(
+        prompt,
+        { expectArray: true, responseSchema: SENTENCE_BATCH_RESPONSE_SCHEMA }
+      );
+
+      (translated || []).forEach((item, pos) => {
+        const mm = (item?.mm || '').trim();
+        if (!mm) return;
+        const targetIdx =
+          typeof item.idx === 'number' && item.idx >= 0 && item.idx < nextDefsMm.length
+            ? item.idx
+            : missing[pos]?.idx;
+        if (typeof targetIdx === 'number') {
+          nextDefsMm[targetIdx] = mm;
+        }
+      });
+
+      // Persist immediately into ai_cache!
+      const updatedEnriched = enriched
+        ? { ...enriched, defsJp: jpDefs, defsMm: nextDefsMm }
+        : {
+            transVer: ADMIN_TRANS_VER,
+            summaryMm: nextDefsMm[0] || '',
+            defsJp: jpDefs,
+            defsMm: nextDefsMm,
+            sensesMm: [],
+            examples: [],
+          };
+
+      db.prepare(
+        `INSERT OR REPLACE INTO ai_cache (word_id, enriched_json, updated_at) VALUES (?, ?, datetime('now'))`
+      ).run(wordId, JSON.stringify(updatedEnriched));
+
+      res.json({ ok: true, defsMm: nextDefsMm });
+    } catch (e) {
+      res.status(500).json({
+        ok: false,
+        error: e instanceof Error ? e.message : 'Definition translation failed',
+        defsMm: [],
+      });
+    }
+  });
+
+  // 4d. Live Database Completeness & External Corpus Update Audit (`GET /api/admin/audit`)
+  app.get('/api/admin/audit', async (_req, res) => {
+    try {
+      const scan = scanIncompleteTranslatedWords(0);
+      const totalWords = (db.prepare(`SELECT COUNT(*) AS c FROM words`).get() as { c: number }).c;
+      const translatedWords = (
+        db
+          .prepare(
+            `SELECT COUNT(*) AS c FROM words w LEFT JOIN ai_cache a ON a.word_id = w.id
+             WHERE w.summary_mm != '' OR a.word_id IS NOT NULL`
+          )
+          .get() as { c: number }
+      ).c;
+      const missingDefJp = (
+        db.prepare(`SELECT COUNT(*) AS c FROM words WHERE def_jp IS NULL OR def_jp = ''`).get() as {
+          c: number;
+        }
+      ).c;
+      const grammarTotal = (
+        db.prepare(`SELECT COUNT(*) AS c FROM grammar_points`).get() as { c: number }
+      ).c;
+      const grammarIncomplete = countRemainingGrammar();
+
+      // Check latest official jmdict-simplified release tag on GitHub (non-blocking 6s timeout)
+      let latestGithubRelease = '';
+      let latestPublishedAt = '';
+      try {
+        const ghRes = await fetch(
+          'https://api.github.com/repos/scriptin/jmdict-simplified/releases/latest',
+          {
+            headers: { 'User-Agent': 'KotobaMM-Audit/1.0' },
+            signal: AbortSignal.timeout(6000),
+          }
+        );
+        if (ghRes.ok) {
+          const gh = (await ghRes.json()) as { tag_name?: string; published_at?: string };
+          latestGithubRelease = gh.tag_name || '';
+          latestPublishedAt = (gh.published_at || '').slice(0, 10);
+        }
+      } catch {
+        // Offline or GitHub rate-limited
+      }
+
+      res.json({
+        ok: true,
+        totalWords,
+        translatedWords,
+        untranslatedWords: totalWords - translatedWords,
+        incompleteDefsWords: scan.incompleteDefsCount,
+        untranslatedWiktExWords: scan.untranslatedWiktCount,
+        totalRepairableWords: scan.totalIncompleteWords,
+        missingDefJp,
+        grammarTotal,
+        grammarIncomplete,
+        latestGithubRelease,
+        latestPublishedAt,
+      });
+    } catch (e) {
+      res.status(500).json({ ok: false, error: e instanceof Error ? e.message : 'Audit failed' });
     }
   });
 

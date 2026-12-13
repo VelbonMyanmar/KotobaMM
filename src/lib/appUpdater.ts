@@ -1,7 +1,7 @@
 import { registerPlugin } from '@capacitor/core';
 
-export const APP_VERSION_CODE = 13;
-export const APP_VERSION_NAME = '1.8.1';
+export const APP_VERSION_CODE = 14;
+export const APP_VERSION_NAME = '1.8.2';
 
 export const GITHUB_REPO_URL = 'https://github.com/VelbonMyanmar/KotobaMM';
 export const GITHUB_VERSION_URL =
@@ -18,8 +18,14 @@ export interface RemoteVersionInfo {
   releaseNotesMm: string;
 }
 
+export interface AutoUpdateResult {
+  ok: boolean;
+  needsPermission?: boolean;
+}
+
 interface ApkUpdaterPluginInterface {
-  downloadAndInstall(options: { apkUrl: string }): Promise<{ ok: boolean }>;
+  getAppVersion(): Promise<{ versionCode: number; versionName: string }>;
+  downloadAndInstall(options: { apkUrl: string }): Promise<AutoUpdateResult>;
   addListener(
     eventName: 'downloadProgress',
     listenerFunc: (data: { percent: number }) => void
@@ -43,9 +49,41 @@ export function isNativeAndroidApp(): boolean {
   return Boolean(cap?.isNativePlatform?.() && cap?.getPlatform?.() === 'android');
 }
 
+/**
+ * Reads the TRUE installed Android PackageManager versionCode when running inside the APK,
+ * so even if WebView ever served a cached JS file, the app NEVER triggers a false update loop.
+ */
+export async function getInstalledAppVersion(): Promise<{
+  versionCode: number;
+  versionName: string;
+}> {
+  if (isNativeAndroidApp()) {
+    try {
+      const nativeInfo = await ApkUpdater.getAppVersion();
+      if (nativeInfo && typeof nativeInfo.versionCode === 'number' && nativeInfo.versionCode > 0) {
+        return {
+          versionCode: Math.max(APP_VERSION_CODE, nativeInfo.versionCode),
+          versionName: nativeInfo.versionName || APP_VERSION_NAME,
+        };
+      }
+    } catch {
+      // Older APK build without getAppVersion method -> fallback to JS constant
+    }
+  }
+  return { versionCode: APP_VERSION_CODE, versionName: APP_VERSION_NAME };
+}
+
 export async function checkForAppUpdate(
-  customServerUrl?: string
+  customServerUrl?: string,
+  options?: { manual?: boolean }
 ): Promise<RemoteVersionInfo | null> {
+  // On non-native web browsers / Chrome PWA, don't auto-pop an Android APK updater modal on launch
+  if (!options?.manual && !isNativeAndroidApp()) {
+    return null;
+  }
+
+  const installed = await getInstalledAppVersion();
+
   const candidates: string[] = [];
   if (customServerUrl?.trim()) {
     const base = customServerUrl.trim().replace(/\/+$/, '');
@@ -77,14 +115,19 @@ export async function checkForAppUpdate(
       if (!rawText || rawText.startsWith('<')) continue;
 
       const info = JSON.parse(rawText) as RemoteVersionInfo;
-      if (info && typeof info.versionCode === 'number' && info.versionCode > APP_VERSION_CODE) {
-        const origin = endpoint.startsWith('http')
-          ? new URL(endpoint).origin
-          : window.location.origin;
-        const fullApkUrl = info.apkUrl.startsWith('http')
-          ? info.apkUrl
-          : `${origin}${info.apkUrl}`;
-        return { ...info, apkUrl: fullApkUrl };
+      if (info && typeof info.versionCode === 'number') {
+        if (info.versionCode > installed.versionCode) {
+          const origin = endpoint.startsWith('http')
+            ? new URL(endpoint).origin
+            : window.location.origin;
+          const baseApkUrl = info.apkUrl.startsWith('http')
+            ? info.apkUrl
+            : `${origin}${info.apkUrl}`;
+          const apkSep = baseApkUrl.includes('?') ? '&' : '?';
+          return { ...info, apkUrl: `${baseApkUrl}${apkSep}v=${info.versionCode}` };
+        }
+        // First reachable authoritative source says we are up-to-date -> stop checking fallback endpoints
+        return null;
       }
     } catch {
       // Try next candidate
@@ -96,18 +139,19 @@ export async function checkForAppUpdate(
 export async function performAutoUpdate(
   info: RemoteVersionInfo,
   onProgress: (percent: number) => void
-): Promise<void> {
+): Promise<AutoUpdateResult> {
   if (isNativeAndroidApp()) {
     const listener = await ApkUpdater.addListener('downloadProgress', (d) => {
       onProgress(d.percent);
     });
     try {
-      await ApkUpdater.downloadAndInstall({ apkUrl: info.apkUrl });
+      const res = await ApkUpdater.downloadAndInstall({ apkUrl: info.apkUrl });
+      return res || { ok: true };
     } finally {
       await listener.remove();
     }
-    return;
   }
 
   window.location.href = info.apkUrl;
+  return { ok: true };
 }

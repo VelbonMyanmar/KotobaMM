@@ -193,6 +193,31 @@ export async function generateAdminGrammarAi(
   return await res.json();
 }
 
+export interface AdminAuditResult {
+  ok: boolean;
+  totalWords: number;
+  translatedWords: number;
+  untranslatedWords: number;
+  incompleteDefsWords: number;
+  untranslatedWiktExWords: number;
+  totalRepairableWords: number;
+  missingDefJp: number;
+  grammarTotal: number;
+  grammarIncomplete: number;
+  latestGithubRelease: string;
+  latestPublishedAt: string;
+}
+
+export async function fetchAdminAudit(): Promise<AdminAuditResult | null> {
+  try {
+    const res = await fetch('/api/admin/audit');
+    if (!res.ok) return null;
+    return (await res.json()) as AdminAuditResult;
+  } catch {
+    return null;
+  }
+}
+
 export async function saveAdminGrammarEdit(
   id: number,
   payload: Partial<GrammarPoint>

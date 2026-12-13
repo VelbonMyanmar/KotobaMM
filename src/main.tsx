@@ -4,13 +4,44 @@ import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
-// Inside native Capacitor APK, unregister any WebView Service Worker so APK updates always apply immediately
+// Inside native Capacitor APK, assets are already bundled offline in assets/public/.
+// Never register a PWA Service Worker in Capacitor WebView, and purge any legacy SW/caches
+// left over from older versions so APK updates take effect immediately on first launch!
 const isNativeCapacitor = Boolean(
   (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()
 );
-if (isNativeCapacitor && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.getRegistrations().then((regs) => {
-    for (const r of regs) void r.unregister();
+
+if (isNativeCapacitor) {
+  void (async () => {
+    let hadLegacySw = false;
+    try {
+      if ('serviceWorker' in navigator) {
+        if (navigator.serviceWorker.controller) {
+          hadLegacySw = true;
+        }
+        const regs = await navigator.serviceWorker.getRegistrations();
+        if (regs.length > 0) {
+          hadLegacySw = true;
+          await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
+        }
+      }
+      if ('caches' in window) {
+        const keys = await window.caches.keys();
+        if (keys.length > 0) {
+          await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => false)));
+        }
+      }
+      if (hadLegacySw && !sessionStorage.getItem('kotobamm_sw_purged_reload')) {
+        sessionStorage.setItem('kotobamm_sw_purged_reload', '1');
+        window.location.reload();
+      }
+    } catch {
+      // Non-fatal
+    }
+  })();
+} else if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
   });
 }
 

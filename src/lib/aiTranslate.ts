@@ -5,37 +5,65 @@ import { cacheWordDetailOffline } from './offlineDb';
 /**
  * Pure Natural Gemini AI / Admin-Curated Dictionary Mode (v7):
  * - Zero Google Translate machine hallucinations!
- * - Untranslated Wiktionary (国語辞典) examples and "Load 10 More" Massif examples
- *   automatically translate via the server's Gemini AI endpoint (/api/sentences/translate)
- *   when connected to the server, and save permanently to SQLite + IndexedDB!
+ * - Missing 1-to-1 Definition lines (`defsMm`), untranslated `国語辞典` examples,
+ *   and "Load 10 More" Massif examples automatically translate via the server's Gemini AI
+ *   endpoints and persist permanently into SQLite + IndexedDB!
  */
 export const CURRENT_TRANS_VER = 7;
+
+export async function translateMissingDefsViaServerAi(
+  wordId: number,
+  defsJp: string[]
+): Promise<string[] | null> {
+  if (!wordId || defsJp.length === 0) return null;
+  try {
+    const res = await fetch(`/api/word/${wordId}/translate-missing-defs`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ defsJp }),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { ok?: boolean; defsMm?: string[] };
+    if (data.ok && Array.isArray(data.defsMm) && data.defsMm.length > 0) {
+      return data.defsMm;
+    }
+  } catch {
+    // Offline / standalone fallback
+  }
+  return null;
+}
 
 export async function translateSentencesViaServerAi(
   wordId: number,
   sentences: Array<{ jp: string; tag?: string }>
-): Promise<Array<{ jp: string; mm: string; tag: string }>> {
-  if (sentences.length === 0) return [];
+): Promise<{ items: Array<{ jp: string; mm: string; tag: string }>; serverError?: string }> {
+  if (sentences.length === 0) return { items: [] };
   try {
     const res = await fetch('/api/sentences/translate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ wordId, sentences }),
     });
-    if (!res.ok) {
-      return sentences.map((s) => ({ jp: s.jp, mm: '', tag: s.tag || 'ဂျပန်အသုံးဝါကျ' }));
-    }
-    const data = (await res.json()) as {
+    const data = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
+      error?: string;
       items?: Array<{ jp: string; mm: string; tag: string }>;
     };
-    if (data.ok && Array.isArray(data.items) && data.items.length > 0) {
-      return data.items;
+    if (res.ok && data.ok && Array.isArray(data.items) && data.items.length > 0) {
+      return { items: data.items };
     }
+    return {
+      items: sentences.map((s) => ({ jp: s.jp, mm: '', tag: s.tag || 'ဂျပန်အသုံးဝါကျ' })),
+      serverError:
+        data.error ||
+        'Server မှ ဘာသာပြန် API ခေတ္တပြည့်နေသည် သို့မဟုတ် Offline ဖြစ်နေပါသည်။',
+    };
   } catch {
-    // Offline / standalone mobile fallback: return Japanese sentences cleanly
+    return {
+      items: sentences.map((s) => ({ jp: s.jp, mm: '', tag: s.tag || 'ဂျပန်အသုံးဝါကျ' })),
+      serverError: 'Server နှင့် ချိတ်ဆက်မရပါ (Offline ဖြစ်နေပါက ဂျပန်ဝါကျသာ ပြသပါမည်)။',
+    };
   }
-  return sentences.map((s) => ({ jp: s.jp, mm: '', tag: s.tag || 'ဂျပန်အသုံးဝါကျ' }));
 }
 
 export async function autoTranslateWordAll(word: WordDetail): Promise<AiEnrichmentResult> {
@@ -68,19 +96,22 @@ export async function autoTranslateWordAll(word: WordDetail): Promise<AiEnrichme
     }
   }
 
-  const translatedExamples = await translateSentencesViaServerAi(word.id, rawList.slice(0, 12));
+  const [defsMmFilled, sentOut] = await Promise.all([
+    jpDefs.length > 0 ? translateMissingDefsViaServerAi(word.id, jpDefs) : Promise.resolve(null),
+    translateSentencesViaServerAi(word.id, rawList.slice(0, 12)),
+  ]);
 
   const result: AiEnrichmentResult = {
     transVer: CURRENT_TRANS_VER,
-    summaryMm: word.summaryMm || '',
+    summaryMm: word.summaryMm || defsMmFilled?.[0] || '',
     defsJp: jpDefs,
-    defsMm: [],
+    defsMm: defsMmFilled || [],
     sensesMm: word.senses.map((s, idx) => ({
       senseIndex: idx,
       glossMm: s.glossMm,
       usageMm: s.usageMm,
     })),
-    examples: translatedExamples,
+    examples: sentOut.items,
   };
 
   await cacheWordDetailOffline({ ...word, defsJp: jpDefs, aiEnriched: result });
@@ -95,18 +126,23 @@ export async function loadMoreNativeExamples(
   word: WordDetail,
   existingJpSet: Set<string>,
   batchSize = 10
-): Promise<{ items: Array<{ jp: string; mm: string; tag: string }>; hasMore: boolean }> {
+): Promise<{
+  items: Array<{ jp: string; mm: string; tag: string }>;
+  hasMore: boolean;
+  error?: string;
+}> {
   const massif = await fetchMassifExamples(word.kanji, word.kana, existingJpSet, batchSize);
   if (massif.items.length === 0) {
     return { items: [], hasMore: false };
   }
-  const translated = await translateSentencesViaServerAi(
+  const { items, serverError } = await translateSentencesViaServerAi(
     word.id,
     massif.items.map((jp) => ({ jp, tag: 'ဂျပန်အသုံးဝါကျ' }))
   );
   return {
-    items: translated,
+    items,
     hasMore: massif.totalAvailable > massif.items.length,
+    error: serverError,
   };
 }
 

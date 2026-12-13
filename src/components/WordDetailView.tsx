@@ -5,6 +5,7 @@ import {
   autoTranslateWordAll,
   CURRENT_TRANS_VER,
   loadMoreNativeExamples,
+  translateMissingDefsViaServerAi,
   translateSentencesViaServerAi,
 } from '../lib/aiTranslate';
 import { generateConjugations } from '../lib/conjugate';
@@ -56,6 +57,8 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
   const [adminEditOpen, setAdminEditOpen] = useState(false);
   const [extraExamples, setExtraExamples] = useState<PhraseItem[]>([]);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [retryingSentences, setRetryingSentences] = useState(false);
+  const [sentenceNotice, setSentenceNotice] = useState('');
   const [hasMoreExamples, setHasMoreExamples] = useState(true);
   const [translating, setTranslating] = useState(false);
   const [folderMenuOpen, setFolderMenuOpen] = useState(false);
@@ -65,6 +68,7 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
     let cancelled = false;
     setActiveTab('word');
     setExtraExamples([]);
+    setSentenceNotice('');
     setHasMoreExamples(true);
 
     const cached =
@@ -76,10 +80,16 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
 
     // Never overwrite Admin-curated or AI pre-translated entries (transVer >= 999)!
     const isLockedPreTranslated = Boolean(cached && (cached.transVer || 0) >= 999);
+    const allEffectiveJpDefs = (
+      cached?.defsJp && cached.defsJp.length > 0 ? cached.defsJp : word.defsJp || []
+    ).filter((d) => d && d.trim());
+    const anyMissingDefLine = allEffectiveJpDefs.some(
+      (_, i) => !(cached?.defsMm?.[i] || '').trim()
+    );
     const needFetch =
       !isLockedPreTranslated &&
       (!cached ||
-        (cached.defsJp?.length || word.defsJp?.length || 0) > (cached.defsMm?.length || 0) ||
+        anyMissingDefLine ||
         (cached.examples?.length || 0) + (word.parallelSentences?.length || 0) < 10);
 
     if (needFetch) {
@@ -93,7 +103,15 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
           if (!cancelled) setTranslating(false);
         });
     } else if (isLockedPreTranslated && cached) {
-      // Check if any offline 国語辞典 (wiktExamples) are not yet translated in cached.examples!
+      // 1) Check if ANY Japanese definition line (e.g. line 2, 3, 4) is still missing a Myanmar line!
+      const effectiveJpDefs = (
+        cached.defsJp && cached.defsJp.length > 0 ? cached.defsJp : word.defsJp || []
+      ).filter((d) => d && d.trim());
+      const hasMissingDefLine = effectiveJpDefs.some(
+        (_, i) => !(cached.defsMm?.[i] || '').trim()
+      );
+
+      // 2) Check if any offline 国語辞典 (wiktExamples) are not yet translated!
       const translatedSet = new Set(
         (cached.examples || []).filter((e) => e.jp && e.mm).map((e) => e.jp)
       );
@@ -102,25 +120,34 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
       }
       const missingWikt = (word.wiktExamples || []).filter((jp) => jp && !translatedSet.has(jp));
 
-      if (missingWikt.length > 0) {
+      if (hasMissingDefLine || missingWikt.length > 0) {
         setTranslating(true);
-        void translateSentencesViaServerAi(
-          word.id,
-          missingWikt.map((jp) => ({ jp, tag: '国語辞典' }))
-        )
-          .then((filled) => {
+        void Promise.all([
+          hasMissingDefLine
+            ? translateMissingDefsViaServerAi(word.id, effectiveJpDefs)
+            : Promise.resolve(null),
+          missingWikt.length > 0
+            ? translateSentencesViaServerAi(
+                word.id,
+                missingWikt.map((jp) => ({ jp, tag: '国語辞典' }))
+              )
+            : Promise.resolve({ items: [] }),
+        ])
+          .then(([filledDefsMm, sentOut]) => {
             if (cancelled) return;
-            const withMm = filled.filter((f) => f.mm);
-            if (withMm.length > 0) {
-              setAiData((prev) =>
-                prev
-                  ? {
-                      ...prev,
-                      examples: [...(prev.examples || []), ...withMm],
-                    }
-                  : prev
-              );
-            }
+            const withMm = sentOut.items.filter((f) => f.mm);
+            setAiData((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                defsJp: effectiveJpDefs,
+                defsMm: filledDefsMm || prev.defsMm,
+                examples:
+                  withMm.length > 0
+                    ? [...(prev.examples || []), ...withMm]
+                    : prev.examples,
+              };
+            });
           })
           .finally(() => {
             if (!cancelled) setTranslating(false);
@@ -198,15 +225,50 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
 
   const handleLoadMoreExamples = async () => {
     setLoadingMore(true);
+    setSentenceNotice('');
     try {
       const seen = new Set(allExamples.map((e) => e.jp));
       const more = await loadMoreNativeExamples(word, seen, 10);
       if (more.items.length > 0) {
         setExtraExamples((prev) => [...prev, ...more.items]);
       }
+      if (more.error) {
+        setSentenceNotice(more.error);
+      }
       setHasMoreExamples(more.hasMore && more.items.length > 0);
     } finally {
       setLoadingMore(false);
+    }
+  };
+
+  const handleRetryMissingExamples = async () => {
+    const missing = allExamples.filter((e) => e.jp && !e.mm);
+    if (missing.length === 0) return;
+    setRetryingSentences(true);
+    setSentenceNotice('');
+    try {
+      const { items, serverError } = await translateSentencesViaServerAi(
+        word.id,
+        missing.slice(0, 12).map((e) => ({ jp: e.jp, tag: e.tag }))
+      );
+      if (serverError) setSentenceNotice(serverError);
+      const map = new Map(items.filter((x) => x.mm).map((x) => [x.jp, x.mm]));
+      if (map.size > 0) {
+        setExtraExamples((prev) =>
+          prev.map((ex) => (map.has(ex.jp) ? { ...ex, mm: map.get(ex.jp)! } : ex))
+        );
+        setAiData((prev) => {
+          if (!prev) return prev;
+          const existing = prev.examples || [];
+          const exMap = new Map(existing.map((e) => [e.jp, e]));
+          for (const it of items) {
+            if (it.mm) exMap.set(it.jp, it);
+          }
+          return { ...prev, examples: Array.from(exMap.values()) };
+        });
+      }
+    } finally {
+      setRetryingSentences(false);
     }
   };
 
@@ -408,10 +470,12 @@ export const WordDetailView: React.FC<WordDetailViewProps> = ({
         <PhrasesTabContent
           headword={word.kanji}
           examples={allExamples}
-          translating={translating}
+          translating={translating || retryingSentences}
           loadingMore={loadingMore}
           hasMore={hasMoreExamples}
           ttsSpeed={settings.ttsSpeed}
+          notice={sentenceNotice}
+          onRetryMissing={() => void handleRetryMissingExamples()}
           onLoadMore={() => void handleLoadMoreExamples()}
           onQuickSearch={onQuickSearch}
         />

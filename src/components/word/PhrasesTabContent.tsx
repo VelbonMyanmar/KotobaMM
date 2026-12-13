@@ -1,5 +1,5 @@
 import React from 'react';
-import { Loader2, PlusCircle, Search, Volume2 } from 'lucide-react';
+import { Loader2, PlusCircle, Search, Sparkles, Volume2 } from 'lucide-react';
 import { speakJapanese } from '../../lib/furigana';
 
 export interface PhraseItem {
@@ -16,6 +16,8 @@ interface PhrasesTabContentProps {
   loadingMore: boolean;
   hasMore: boolean;
   ttsSpeed: number;
+  notice?: string;
+  onRetryMissing?: () => void;
   onLoadMore: () => void;
   onQuickSearch: (query: string) => void;
 }
@@ -42,9 +44,12 @@ export const PhrasesTabContent: React.FC<PhrasesTabContentProps> = ({
   loadingMore,
   hasMore,
   ttsSpeed,
+  notice,
+  onRetryMissing,
   onLoadMore,
   onQuickSearch,
 }) => {
+  const missingMmCount = examples.filter((e) => e.jp && !e.mm).length;
   if (examples.length === 0 && translating) {
     return (
       <div className="p-6 space-y-4">
@@ -124,6 +129,22 @@ export const PhrasesTabContent: React.FC<PhrasesTabContentProps> = ({
           </div>
         ))}
       </div>
+
+      {missingMmCount > 0 && onRetryMissing && !translating && (
+        <div className="rounded-2xl bg-amber-500/10 ring-1 ring-amber-500/25 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-bold text-amber-800 dark:text-amber-200 font-mm">
+            {notice || `မြန်မာဘာသာပြန် မပါသေးသော ဥပမာဝါကျ (${missingMmCount}) ကြောင်း ရှိနေပါသည်။`}
+          </span>
+          <button
+            type="button"
+            onClick={onRetryMissing}
+            className="inline-flex items-center gap-1 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 px-3 py-1.5 text-xs font-extrabold cursor-pointer font-mm"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            AI ဖြင့် မြန်မာပြန်မည်
+          </button>
+        </div>
+      )}
 
       {hasMore && (
         <div className="pt-2">

@@ -130,8 +130,8 @@ export const App: React.FC = () => {
     saveSettings(settings);
   }, [settings]);
 
-  const runUpdateCheck = async (): Promise<boolean> => {
-    const remote = await checkForAppUpdate(settings.updateServerUrl);
+  const runUpdateCheck = async (manual = false): Promise<boolean> => {
+    const remote = await checkForAppUpdate(settings.updateServerUrl, { manual });
     if (remote) {
       setUpdateInfo(remote);
       return true;
@@ -140,7 +140,7 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    void runUpdateCheck();
+    void runUpdateCheck(false);
     void fetchStats().then((st) => {
       if (st) {
         setStats(st);
@@ -465,7 +465,7 @@ export const App: React.FC = () => {
         open={settingsOpen}
         settings={settings}
         onUpdate={setSettings}
-        onCheckUpdate={runUpdateCheck}
+        onCheckUpdate={() => runUpdateCheck(true)}
         onClose={() => setSettingsOpen(false)}
       />
       <AppDownloadModal open={downloadOpen} onClose={() => setDownloadOpen(false)} />
